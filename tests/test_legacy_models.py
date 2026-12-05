@@ -21,19 +21,20 @@ REFERENCE = np.load(os.path.join(LEGACY, 'models_reference.npz'))
 
 # Largest allowed |new - old| / max|old| per model. 1e-12 means the physics is unchanged;
 # larger values come from the standardised conventions and are the measured differences
-# rounded up.
+# rounded up: Halpha models up to 3.6e-3 ([SII] width now taken at [SII], not Halpha),
+# [OIII] models up to 8.6e-3 ([OIII]4959 moved 4960.24 -> 4960.3 A; narrow 200 km/s lines).
 TOLERANCE = {
-    'Halpha_models.Halpha': 1e-2,
-    'Halpha_models.Halpha_outflow': 1e-2,
-    'Halpha_models.Halpha_wBLR': 1e-2,
-    'Halpha_models.Halpha_BLR_outflow': 1e-2,
+    'Halpha_models.Halpha': 4e-3,
+    'Halpha_models.Halpha_outflow': 4e-3,
+    'Halpha_models.Halpha_wBLR': 4e-3,
+    'Halpha_models.Halpha_BLR_outflow': 4e-3,
     'OIII_models.OIII_gal': 1e-2,
     'OIII_models.OIII_outflow': 1e-2,
     'OIII_models.OIII_gal_BLR': 1e-2,
     'OIII_models.OIII_outflow_BLR': 1e-2,
-    'Halpha_OIII_models.Halpha_OIII': 1e-2,
-    'Halpha_OIII_models.Halpha_OIII_outflow': 1e-2,
-    'Halpha_OIII_models.Halpha_OIII_BLR': 1e-2,
+    'Halpha_OIII_models.Halpha_OIII': 4e-3,
+    'Halpha_OIII_models.Halpha_OIII_outflow': 4e-3,
+    'Halpha_OIII_models.Halpha_OIII_BLR': 4e-3,
     'Full_optical.Full_optical': 1e-12,
     'Full_optical.Full_optical_outflow': 1e-12,
 }
@@ -83,12 +84,12 @@ def test_old_fitting_pickle_loads_and_evaluates(filename):
     assert all(label in fit.props for label in fit.labels)
     model = fit.fitted_model(fit.waves, *fit.props['popt'])
     assert model.shape == fit.yeval.shape
-    assert relative_difference(model, fit.yeval) < 1e-2
+    assert relative_difference(model, fit.yeval) < 5e-3  # measured: up to 4.6e-3
 
 
 def test_old_cube_pickle_loads_and_evaluates():
     with open(os.path.join(LEGACY, 'cube_like.pkl'), 'rb') as fh:
         cube = pickle.loads(fh.read())
     model = cube['D1_fit_model'](cube['obs_wave'], *cube['D1_fit_results']['popt'])
-    assert relative_difference(model, cube['D1_fit_full'].yeval) < 1e-2
+    assert relative_difference(model, cube['D1_fit_full'].yeval) < 5e-3
     assert cube['D1_fit_full'].fitted_model.__self__.template == 'BG92'
