@@ -310,7 +310,7 @@ class Fitting:
             cont=0.01
 
         if self.model=='BLR_simple':
-            self.labels=['z', 'cont','cont_grad', 'Hal_peak','BLR_Hal_peak', 'NII_peak', 'Nar_fwhm', 'BLR_fwhm', 'zBLR', 'SIIr_peak', 'SIIb_peak']
+            self.labels = list(H_models.Halpha_wBLR.labels)
             
             self.fitted_model = H_models.Halpha_wBLR
             self.pos_l = np.array([self.z,cont,0.001, peak/2, peak/4, peak/4, 
@@ -319,8 +319,7 @@ class Fitting:
             self.res = {'name': 'Halpha_wth_BLR'}
         
         elif self.model=='BLR':
-            self.labels=['z', 'cont','cont_grad', 'Hal_peak','BLR_Hal_peak', 'NII_peak', 'Nar_fwhm', 'BLR_fwhm', 'zBLR', 'SIIr_peak', 'SIIb_peak',\
-                         'Hal_out_peak', 'NII_out_peak', 'outflow_fwhm', 'outflow_vel']
+            self.labels = list(H_models.Halpha_BLR_outflow.labels)
             
             self.fitted_model = H_models.Halpha_BLR_outflow
             self.pos_l = np.array([self.z,cont,0.001,
@@ -337,7 +336,7 @@ class Fitting:
         
         elif self.model=='gal':
             self.fitted_model = H_models.Halpha
-            self.labels=['z', 'cont','cont_grad', 'Hal_peak', 'NII_peak', 'Nar_fwhm', 'SIIr_peak', 'SIIb_peak']
+            self.labels = list(H_models.Halpha.labels)
             
             self.pos_l = np.array([self.z,cont,0.01,
                                     peak/1.3, peak/10,
@@ -347,7 +346,7 @@ class Fitting:
                  
         elif self.model=='outflow':
             self.fitted_model = H_models.Halpha_outflow
-            self.labels=['z', 'cont','cont_grad', 'Hal_peak', 'NII_peak', 'Nar_fwhm', 'SIIr_peak', 'SIIb_peak', 'Hal_out_peak', 'NII_out_peak', 'outflow_fwhm', 'outflow_vel']
+            self.labels = list(H_models.Halpha_outflow.labels)
             self.pos_l = np.array([self.z,cont,
                                    0.01, peak/1.3, peak/10,
                                    self.priors['Nar_fwhm'][0],
@@ -420,7 +419,7 @@ class Fitting:
         self.nwalkers=64
 
         if  (self.model=='outflow_simple') | (self.model=='outflow'):
-            self.labels=['z', 'cont','cont_grad', 'OIII_peak', 'OIII_out_peak', 'Nar_fwhm', 'outflow_fwhm', 'outflow_vel', 'Hbeta_peak', 'Hbeta_out_peak']
+            self.labels = list(O_models.OIII_outflow.labels)
             self.fitted_model = O_models.OIII_outflow
             
             cont_init = abs(np.median(self.flux[self.fit_loc]))
@@ -433,7 +432,7 @@ class Fitting:
             self.res = {'name': 'OIII_outflow_simple'}
         
         elif (self.model== 'gal_simple') | (self.model== 'gal'):
-            self.labels=['z', 'cont','cont_grad', 'OIII_peak', 'Nar_fwhm', 'Hbeta_peak']
+            self.labels = list(O_models.OIII_gal.labels)
             self.fitted_model = O_models.OIII_gal
             cont_init = abs(np.median(self.flux[self.fit_loc]))
             self.pos_l = np.array([self.z,cont_init,0.001, peak/2, self.priors['Nar_fwhm'][0], peak_beta])        
@@ -441,13 +440,11 @@ class Fitting:
             
         elif (self.model=='BLR_simple'):
             
-            self.labels=['z', 'cont','cont_grad', 'OIII_peak', 'Nar_fwhm', 'Hbeta_peak', 'zBLR', 'BLR_Hbeta_peak', 'BLR_fwhm']
+            self.labels = list(O_models.OIII_gal_BLR.labels)
             
             if Fe_template != 0:
-                self.labels.append('Fe_peak')
-                self.labels.append('Fe_fwhm')
-                self.fitted_model = O_models.OIII_fe_models(self.template)
-                self.fitted_model = self.fitted_model.OIII_gal_BLR_Fe
+                self.labels = list(O_models.OIII_fe_models.labels_gal_BLR_Fe)
+                self.fitted_model = O_models.OIII_fe_models(self.template).OIII_gal_BLR_Fe
 
                 self.res = {'name': 'OIII_BLR_simple_fe'}
                 self.pos_l = np.array([self.z,np.median(self.flux[self.fit_loc]),0.001,
@@ -466,13 +463,11 @@ class Fitting:
         
         elif (self.model== 'BLR_outflow'):
 
-            self.labels=['z', 'cont','cont_grad', 'OIII_peak', 'OIII_out_peak', 'Nar_fwhm', 'outflow_fwhm', 'outflow_vel', 'Hbeta_peak', 'Hbeta_out_peak','zBLR', 'BLR_Hbeta_peak', 'BLR_fwhm']
+            self.labels = list(O_models.OIII_outflow_BLR.labels)
             
             if Fe_template != 0:
-                self.labels.append('Fe_peak')
-                self.labels.append('Fe_fwhm')
-                self.fitted_model = O_models.OIII_fe_models(self.template)
-                self.fitted_model = self.fitted_model.OIII_outflow_BLR_Fe
+                self.labels = list(O_models.OIII_fe_models.labels_outflow_BLR_Fe)
+                self.fitted_model = O_models.OIII_fe_models(self.template).OIII_outflow_BLR_Fe
 
                 self.pos_l = np.array([self.z,np.median(self.flux[self.fit_loc]),0.001, peak/2, peak/6, self.priors['Nar_fwhm'][0], self.priors['outflow_fwhm'][0],self.priors['outflow_vel'][0], peak_beta, peak_beta/3,\
                                   self.z, peak_beta/2, self.priors['BLR_fwhm'][0],\
@@ -561,7 +556,7 @@ class Fitting:
             #self.priors['z'] = [z, z-zcont, z+zcont]
             nwalkers=64
             self.fitted_model = HO_models.Halpha_OIII
-            self.labels=['z', 'cont','cont_grad', 'Hal_peak', 'NII_peak', 'Nar_fwhm', 'SIIr_peak', 'SIIb_peak', 'OIII_peak', 'Hbeta_peak']
+            self.labels = list(HO_models.Halpha_OIII.labels)
             
             cont_init = np.median(self.flux[self.fit_loc])
             if cont_init<0:
@@ -575,8 +570,7 @@ class Fitting:
             nwalkers=64
             self.fitted_model = HO_models.Halpha_OIII_outflow
             
-            self.labels=('z', 'cont','cont_grad', 'Hal_peak', 'NII_peak','OIII_peak', 'Hbeta_peak','SIIr_peak', 'SIIb_peak',\
-                    'Nar_fwhm', 'outflow_fwhm', 'outflow_vel', 'Hal_out_peak','NII_out_peak', 'OIII_out_peak', 'Hbeta_out_peak' )
+            self.labels = list(HO_models.Halpha_OIII_outflow.labels)
             
             cont_init = np.median(self.flux[self.fit_loc])
             if cont_init<0:

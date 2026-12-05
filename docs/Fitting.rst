@@ -316,13 +316,20 @@ Each line entry in ``components`` is a dictionary with the following keys:
   ``'z'`` string share one fitted redshift (e.g. tie a broad component to its own ``'zBLR'``).
 * ``'fwhm'`` - name of the FWHM parameter this line uses. Lines that share the same ``'fwhm'``
   string share one fitted width.
+* ``'vel'`` (optional) - name of a velocity-offset parameter in km/s (e.g. ``'outflow_vel'``). The
+  line centre becomes ``wave*(1+z)/1e4*(1+vel/c)``; lines that share the same ``'vel'`` string share
+  one fitted offset.
 * ``'ratio_to'`` (optional) - name of another component this line's amplitude is tied to (for
-  fixed-ratio doublets such as [OIII]4959,5007 or [NII]6548,6584).
-* ``'ratio'`` (optional, required together with ``'ratio_to'``) - the fixed flux ratio versus that
-  other component.
+  fixed-ratio doublets such as [OIII]4959,5007 or [NII]6548,6584). Ties may be chained (a line tied
+  to a line that is itself tied).
+* ``'ratio'`` - the fixed amplitude ratio versus that other component, **or**
+  ``'ratio_param'`` - the name of a free parameter for that ratio (e.g. ``'OII_rat'`` for the
+  [OII] doublet). Give exactly one of the two together with ``'ratio_to'``.
 * ``'peak_name'`` (optional) - override for the free amplitude parameter's name. Defaults to
-  ``f'{component_name}_peak'``. Ignored if ``'ratio_to'`` is set, since the amplitude is then derived,
-  not fitted.
+  ``f'{component_name}_peak'``. Components may share a ``'peak_name'`` to share one amplitude.
+  Ignored if ``'ratio_to'`` is set, since the amplitude is then derived, not fitted.
+
+Every width is a FWHM in km/s, converted to a Gaussian sigma at that line's own (shifted) centre.
 
 The optional ``'continuum'`` entry configures the continuum instead of describing a line:
 
@@ -332,6 +339,14 @@ The optional ``'continuum'`` entry configures the continuum instead of describin
   wavelength of the first line in ``components``.
 * ``'z'`` (optional) - name of the z-group used for that pivot. Defaults to the ``'z'`` of the first
   line in ``components``.
+
+``general_model(components, priors=None, param_order=None)`` also takes two optional arguments:
+
+* ``priors`` - when given, ``general_model`` checks that every parameter in ``gm.labels`` has an
+  entry (and keeps it as ``gm.priors``). Leave it out to define a model without priors.
+* ``param_order`` - the order of the positional parameters (and of ``gm.labels``). It must contain
+  exactly the parameters ``general_model`` derived. By default the order is continuum, redshifts,
+  FWHMs, amplitudes, velocity offsets, free ratios.
 
 Below is a worked example fitting the rest-UV HeII1640 + [OIII]1660,1666 complex, with a narrow and a
 broad HeII component sharing the same doublet:
@@ -406,5 +421,34 @@ call ``gm.model`` once more with the best-fit parameters - every call to ``gm.mo
     best-fit parameters specifically.
 
 ``general_model`` is plain numpy under the hood (no compilation step), so there is no warm-up cost -
-it is fast enough to call once per ``emcee`` step out of the box.
+it is fast enough to call once per ``emcee`` step out of the box. ``gm.evaluate(wave, *pars)`` gives
+the same total model without touching ``gm.profiles``/``gm.lines``/``gm.cont``.
+
+Defining a reusable model in a module
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``gm.as_function(name, module)`` turns the model into a plain function. Assign it to the same name at
+module level and saved fits store it *by reference* (module + name), exactly like a hand-written
+function, instead of pickling the whole ``general_model`` object:
+
+.. code:: ipython3
+
+    # my_models.py
+    from QubeSpec.Models.general_model import general_model
+
+    narrow = {
+        'HeII1640': {'wave': 1640.420, 'z': 'z', 'fwhm': 'FWHM'},
+        'OIII1660': {'wave': 1660.809, 'z': 'z', 'fwhm': 'FWHM', 'ratio_to': 'OIII1666', 'ratio': 1/3},
+        'OIII1666': {'wave': 1666.150, 'z': 'z', 'fwhm': 'FWHM', 'peak_name': 'OIII1663_peak'},
+    }
+    HeII_OIII = general_model(narrow, param_order=['z', 'cont', 'cont_grad', 'FWHM',
+                                                   'HeII1640_peak', 'OIII1663_peak']
+                              ).as_function('HeII_OIII', __name__)
+    # HeII_OIII(wave, z, cont, cont_grad, FWHM, HeII1640_peak, OIII1663_peak); HeII_OIII.labels
+
+The built-in models (``Halpha_models``, ``OIII_models``, ``Halpha_OIII_models``, ``Full_optical``)
+are defined this way, from the shared line blocks and rest wavelengths in
+``QubeSpec/Models/components.py``. Each built-in model function has a ``.labels`` attribute listing
+its parameters in order, and ``.generator`` gives the underlying ``general_model`` (e.g. to get
+``.profiles`` for a plot).
 
