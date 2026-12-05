@@ -61,7 +61,7 @@ def load_data(path, extr='5pix', dirty=False):
     else:
         raise ValueError("extr must be '5pix' or '3pix'")
 
-    if dirty==True:
+    if dirty:
         _data_name = _dirty_name
     
     with pyfits.open(path, memmap=False) as hdulist:
@@ -134,7 +134,7 @@ class R1000:
                 self.band_custom = 'g140m_f070lp'
             else:
                 self.band_custom = None
-            if rev==True:
+            if rev:
                 if (self.wave_custom_obs<B1M[1]) and (self.wave_custom_obs>B1M[0]):
                     self.band_custom = 'g140m_f070lp'
                 elif (self.wave_custom_obs<B2M[1]) and (self.wave_custom_obs>B2M[0]):
@@ -153,7 +153,7 @@ class R1000:
                
     def load_data(self):
         try:
-            if self.Hal_band != None:  
+            if self.Hal_band is not None:  
                 Full_path = self.path + self.Hal_band +'/'+ self.ID + '_' + self.Hal_band+self.version +self.add+'_1D.fits'
                 with pyfits.open(Full_path, memmap=False) as hdulist:
                     flux_orig = hdulist[self.data_hdu].data*1e-7*1e4*1e15
@@ -166,7 +166,7 @@ class R1000:
         except:
             ls =  0 
         try: 
-            if self.O3_band != None:  
+            if self.O3_band is not None:  
                 Full_path = self.path + self.O3_band +'/'+ self.ID + '_' + self.O3_band +self.version+self.add+'_1D.fits'
                 with pyfits.open(Full_path, memmap=False) as hdulist:
                     flux_orig = hdulist[self.data_hdu].data*1e-7*1e4*1e15
@@ -211,7 +211,7 @@ class R1000:
                                                    'SIIb_peak':[0,'loguniform',-5,1.7],\
                                                    'NII_peak':[0,'loguniform',-5,1.7]}):
         priors = copy.deepcopy(priors)  # do not write into the mutable default
-        if self.Hal_band != None:  
+        if self.Hal_band is not None:  
             dvstd = 300/3e5*(1+self.z)
             if priors['z'][2] ==0:
                 
@@ -246,7 +246,7 @@ class R1000:
                                                           'Hbeta_vel':[10,'normal', 0,10]}):
 
         priors = copy.deepcopy(priors)  # do not write into the mutable default
-        if self.O3_band != None:  
+        if self.O3_band is not None:  
             dvstd = 300/3e5*(1+self.z)
             if priors['z'][2] ==0:
                 priors['z'] = [self.z, 'normal', self.z, dvstd]
@@ -323,7 +323,7 @@ class R100:
         self.add = add 
         self.Full_path = full_path
 
-        if self.Full_path == None:
+        if self.Full_path is None:
             self.Full_path = self.path +'prism_clear/'+ self.ID + '_prism_clear' +self.version+self.add+'_1D.fits'
 
         with pyfits.open(self.Full_path, memmap=False) as hdulist:
@@ -334,7 +334,7 @@ class R100:
             
          
     def load_data(self):
-        if self.Full_path == None:
+        if self.Full_path is None:
             self.Full_path = self.path +'prism_clear/'+ self.ID + '_prism_clear' +self.version+self.add+'_1D.fits'
 
         with pyfits.open(self.Full_path, memmap=False) as hdulist:

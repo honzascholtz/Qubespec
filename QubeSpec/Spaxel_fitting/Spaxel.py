@@ -77,8 +77,6 @@ class Halpha_OIII:
                                                                                         'Nar_fwhm':[300,'uniform',100,900],\
                                                                                         'BLR_fwhm':[4000,'uniform', 2000,9000],\
                                                                                         'zBLR':[0, 'normal', 0,0.003],\
-                                                                                            'SIIr_peak':[0,'loguniform',-4,1],\
-                                                                                            'SIIb_peak':[0,'loguniform',-4,1],\
                                                                                             'Hal_out_peak':[0,'loguniform',-4,1],\
                                                                                             'NII_out_peak':[0,'loguniform',-4,1],\
                                                                                             'outflow_fwhm':[600,'uniform', 300,1500],\
@@ -189,8 +187,6 @@ class Halpha_OIII:
                                                                                         'Nar_fwhm':[300,'uniform',100,900],\
                                                                                         'BLR_fwhm':[4000,'uniform', 2000,9000],\
                                                                                         'zBLR':[0, 'normal', 0,0.003],\
-                                                                                            'SIIr_peak':[0,'loguniform',-4,1],\
-                                                                                            'SIIb_peak':[0,'loguniform',-4,1],\
                                                                                             'Hal_out_peak':[0,'loguniform',-4,1],\
                                                                                             'NII_out_peak':[0,'loguniform',-4,1],\
                                                                                             'outflow_fwhm':[600,'uniform', 300,1500],\
@@ -339,8 +335,6 @@ class Halpha_OIII:
                                                                                        'Nar_fwhm':[300,'uniform',100,900],\
                                                                                        'BLR_fwhm':[4000,'uniform', 2000,9000],\
                                                                                        'zBLR':[0, 'normal', 0,0.003],\
-                                                                                        'SIIr_peak':[0,'loguniform',-4,1],\
-                                                                                        'SIIb_peak':[0,'loguniform',-4,1],\
                                                                                         'Hal_out_peak':[0,'loguniform',-4,1],\
                                                                                         'NII_out_peak':[0,'loguniform',-4,1],\
                                                                                         'outflow_fwhm':[600,'uniform', 300,1500],\
@@ -510,8 +504,6 @@ class OIII:
                                                                                        'Nar_fwhm':[300,'uniform',100,900],\
                                                                                        'BLR_fwhm':[4000,'uniform', 2000,9000],\
                                                                                        'zBLR':[0, 'normal', 0,0.003],\
-                                                                                        'SIIr_peak':[0,'loguniform',-4,1],\
-                                                                                        'SIIb_peak':[0,'loguniform',-4,1],\
                                                                                         'Hal_out_peak':[0,'loguniform',-4,1],\
                                                                                         'NII_out_peak':[0,'loguniform',-4,1],\
                                                                                         'outflow_fwhm':[600,'uniform', 300,1500],\
@@ -727,8 +719,6 @@ class Halpha:
                                                                                        'Nar_fwhm':[300,'uniform',100,900],\
                                                                                        'BLR_fwhm':[4000,'uniform', 2000,9000],\
                                                                                        'zBLR':[0, 'normal', 0,0.003],\
-                                                                                        'SIIr_peak':[0,'loguniform',-4,1],\
-                                                                                        'SIIb_peak':[0,'loguniform',-4,1],\
                                                                                         'Hal_out_peak':[0,'loguniform',-4,1],\
                                                                                         'NII_out_peak':[0,'loguniform',-4,1],\
                                                                                         'outflow_fwhm':[600,'uniform', 300,1500],\

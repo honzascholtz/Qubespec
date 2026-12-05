@@ -67,7 +67,7 @@ def background_sub_spec_depricated(self, center, rad=0.6, manual_mask=[],smooth=
     
     self.background = Sky_smooth
 
-    if save==True:
+    if save:
         primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=self.header)
         hdus = [primary_hdu]
         hdus.append(fits.ImageHDU(self.flux.data, name='flux_bkg_sub',header=self.header))
@@ -161,7 +161,7 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
         for i in range(n_x):
             for j in range(n_y):
                 if self.coverage_mask[i, j]:
-                        continue
+                    continue
                 self.background[wave_mask, i, j] = np.interp(
                         wave_indx[wave_mask], wave_indx[~wave_mask],
                         self.background[~wave_mask, i, j])   
@@ -179,7 +179,7 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
     hdus.append(fits.ImageHDU(self.error_cube, name='error', header=self.header))
     hdus.append(fits.ImageHDU(self.background.data, name='background',header=self.header))
     
-    if save ==True:
+    if save:
         hdulist = fits.HDUList(hdus)
         hdulist.writeto(self.savepath+'/'+self.ID+'_BKG.fits', overwrite=True)
 
@@ -228,7 +228,7 @@ def background_sub_spec_gnz11(Cube, center, rad=0.6, manual_mask=[],smooth=25, p
         for ix in range(shapes[0]):
             for iy in range(shapes[1]):
                 
-                if manual_mask[ix,iy]==False:
+                if not manual_mask[ix,iy]:
                     mask_catch[:,ix,iy] = False
 
     mask_spax = mask_catch.copy()

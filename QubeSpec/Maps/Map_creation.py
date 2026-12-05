@@ -1734,6 +1734,7 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                                             fwhm_name = info[key]['fwhm'], lsf=lsf)
                     
                     info[key]['flux_map'][0,i,j] = SNR
+                    # pylint: disable-next=unbalanced-tuple-unpacking
                     flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm, peak_name = key+'_peak', \
                                                                 fwhm_name = info[key]['fwhm'], lsf=lsf,std=1)
                     
@@ -1760,6 +1761,7 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                             info[key]['v90'][:,i,j] = kins_par['v90']
                             
                     else:
+                        # pylint: disable-next=unbalanced-tuple-unpacking
                         flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm,\
                                                             wv_cent = info[key]['wv'],\
                                                             peak_name = key+'_peak', \
@@ -1919,6 +1921,7 @@ def Map_creation_general_197(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                     
                     info[key]['flux_map'][0,i,j] = SNR
 
+                    # pylint: disable-next=unbalanced-tuple-unpacking
                     flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm,\
                                                             wv_cent = info[key]['wv'],\
                                                             peak_name = key+'_peak', \

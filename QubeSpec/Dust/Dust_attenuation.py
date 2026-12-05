@@ -105,7 +105,7 @@ class Dust_cor:
         fb2_wave = self.Balmer_lines[fb2_name][0]
 
         Balmer_rat = self.Balmer_lines[fb1_name][1]/self.Balmer_lines[fb2_name][1]
-        if curve_fce ==None:
+        if curve_fce is None:
             if curve=='smc':
                 curve_fce = self.smc
             elif curve=='calzetti2000':
@@ -138,7 +138,7 @@ class Dust_cor:
     
     def flux_cor_fit(self, F, wav, ratios, fb_names,eratios=None, R_v=None, curve='smc', curve_fce=None):
 
-        if curve_fce ==None:
+        if curve_fce is None:
             if curve=='smc':
                 self.curve_fce = self.smc
             elif curve=='calzetti2000':
@@ -171,7 +171,7 @@ class Dust_cor:
 
         from scipy.optimize import curve_fit
         Ext_model = Model(Kb1s, Kb2s, Balmer_rats)
-        Av_fit, err  = curve_fit(Ext_model.rat_calc, np.zeros_like(ratios), ratios, p0=0.5, sigma=eratios)
+        Av_fit, err  = curve_fit(Ext_model.rat_calc, np.zeros_like(ratios), ratios, p0=0.5, sigma=eratios)  # pylint: disable=unbalanced-tuple-unpacking
         
         Av = Av_fit*K
         f=F*10**(Av/2.5)

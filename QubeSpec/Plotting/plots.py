@@ -1435,12 +1435,10 @@ def add_lines_paper(ax, wave1d, spec1d, redshift, show_labels=True, twodim=False
         'HeII' : (1640., -0.05, 0.9),                  # He II
         '[OIII]' : (1663., +0.05, 0.9),                # [O III] UV
         'NIII]' : (1752., +0.05, 0.9),                 # N III] semi-forbidden
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.9), # H-delta
-        'H$\\gamma$'          : ( 4341.647,  0.0, 0.9),  # H-gamma  
+        'H$\\delta$': ( 4102.860, -0.00, 0.9),
+        'H$\\gamma$': ( 4340.471, -0.04, 0.7),
         '[OII]'   : ( 3727.,  -0.0,  0.9),             # [O II] doublet
         '[NeIII]' : ( np.array([3869., 3968.]), -0.05, 0.9), # [Ne III] doublet
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.9),      # H-delta (duplicate)
-        'H$\\gamma$'         : ( 4340.471, -0.04, 0.7),      # H-gamma (updated)
         r'[OIII]$\lambda$4363': ( 4363.471, 0.04, 0.7),     # [O III] auroral line
     }
     
@@ -1523,12 +1521,10 @@ def add_lines_paper_r1000(ax, wave1d, spec1d, redshift, show_labels=True, twodim
         'HeII' : (1640., -0.0, 0.8),
         '[OIII]' : (1663., +0., 0.8),
         #'NIII]' : (1752., +0.05, 0.9),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.8),
-        'H$\\gamma$'          : ( 4341.647,  0.0, 0.8),
+        'H$\\delta$': ( 4102.860, -0.00, 0.8),
+        'H$\\gamma$': ( 4340.471, -0.0, 0.8),
         '[OII]'   : ( 3727.,  -0.0,  0.8),
         '[NeIII]' : ( np.array([3869., 3968.]), -0.0, 0.8),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.8),
-        'H$\\gamma$'         : ( 4340.471	, -0.0, 0.8),
         r'[OIII]$\lambda$4363'         : ( 4353.471	, 0.04, 0.7),
          'H$\\beta$'         : ( 4862.683, -0.00, 0.8),
         r'[OIII]$\lambda$5008'         : ( 5008.24, 0.0, 0.6),
@@ -1595,12 +1591,10 @@ def add_lines_paper_r1000_mul(axes, wave1d, spec1d, redshift, show_labels=True, 
         'HeII' : (1640., -0.0, 0.8),
         '[OIII]' : (1663., +0., 0.8),
         #'NIII]' : (1752., +0.05, 0.9),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.8),
-        'H$\\gamma$'          : ( 4341.647,  0.0, 0.8),
+        'H$\\delta$': ( 4102.860, -0.00, 0.8),
+        'H$\\gamma$': ( 4340.471, -0.0, 0.8),
         '[OII]'   : ( 3727.,  -0.0,  0.8),
         '[NeIII]' : ( np.array([3869., 3968.]), -0.0, 0.8),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.8),
-        'H$\\gamma$'         : ( 4340.471	, -0.0, 0.8),
         r'[OIII]$\lambda$4363'         : ( 4353.471	, 0.04, 0.7),
          'H$\\beta$'         : ( 4862.683, -0.00, 0.8),
         r'[OIII]$\lambda$5008'         : ( 5008.24, 0.0, 0.6),
@@ -1669,11 +1663,10 @@ def add_lines_paper_baxes(ax, wave1d, spec1d, redshift, show_labels=True, twodim
         'HeII' : (1640., -0.05, 0.9),
         '[OIII]' : (1663., +0.05, 0.9),
         #'NIII]' : (1752., +0.05, 0.9),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.9),
+        'H$\\delta$': ( 4102.860, -0.00, 0.9),
         'H$\\gamma$'          : ( 4341.647,  0.0, 0.9),
         '[OII]'   : ( 3727.,  -0.0,  0.9),
         '[NeIII]' : ( np.array([3869., 3968.]), -0.05, 0.9),
-        'H$\\delta$'         : ( 4102.860, -0.00, 0.9),
     }
     n_lines = len(emlines.items())
     cmap = matplotlib.colormaps['nipy_spectral']
