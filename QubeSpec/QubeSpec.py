@@ -313,15 +313,15 @@ class Cube:
 
         '''
         OIIIa=  OIIIr/1e4*(1+self.z)
-        OIIIb=  OIIIb/1e4*(1+self.z)
-        Hbeta=  Hbeta/1e4*(1+self.z)
+        oiiib_obs=  OIIIb/1e4*(1+self.z)
+        hbeta_obs=  Hbe/1e4*(1+self.z)
         width = 300/3e5*OIIIa
 
         mask =  self.flux.mask.copy()
 
         OIIIa_loc = np.where((self.obs_wave<OIIIa+width)&(self.obs_wave>OIIIa-width))[0]
-        OIIIb_loc = np.where((self.obs_wave<OIIIb+width)&(self.obs_wave>OIIIb-width))[0]
-        Hbeta_loc = np.where((self.obs_wave<Hbeta+width)&(self.obs_wave>Hbeta-width))[0]
+        OIIIb_loc = np.where((self.obs_wave<oiiib_obs+width)&(self.obs_wave>oiiib_obs-width))[0]
+        Hbeta_loc = np.where((self.obs_wave<hbeta_obs+width)&(self.obs_wave>hbeta_obs-width))[0]
 
         mask[OIIIa_loc,:,:] = True
         mask[OIIIb_loc,:,:] = True
@@ -1235,7 +1235,7 @@ class Cube:
             self.dBIC = 3
         
         else:
-            Exception('Sorry, models keyword not understood - AGN keywords allowed: BLR, Outflow, Single_only, BLR_only, Outflow_only, QSO_BKPL')
+            raise Exception('Sorry, models keyword not understood - AGN keywords allowed: BLR, Outflow, Single_only, BLR_only, Outflow_only, QSO_BKPL')
         
         labels= list(self.D1_fit_chain.keys())[1:]
             
@@ -1668,7 +1668,7 @@ class Cube:
             self.dBIC = 3
             
         else:
-            Exception('Sorry, models keyword not understood: QSO, QSO_BKPL, Outflow_only, Single_only, Outflow')
+            raise Exception('Sorry, models keyword not understood: QSO, QSO_BKPL, Outflow_only, Single_only, Outflow')
         
         
         self.D1_fit_full.corner()
@@ -1686,8 +1686,9 @@ class Cube:
 
         self.fit_plot = [f,ax1,ax2]  
     
-    def fitting_collapse_optical(self, plot=1, models='Outflow', progress=True, N=6000,priors= {'z': [0,'normal_hat',0, 0, 0,0]}):
+    def fitting_collapse_optical(self, plot=1, models='Outflow', progress=True, N=6000,priors= {'z': [0,'normal_hat',0, 0, 0,0]}, sampler='emcee'):
         
+        priors_update = priors
         priors= {'z': [0,'normal_hat',0, 0, 0,0],\
                 'cont':[0,'loguniform',-3,1],\
                 'cont_grad':[0,'normal',0,0.2], \
@@ -1704,8 +1705,8 @@ class Cube:
                 'Fe_peak':[0,'loguniform',-3,1],\
                 'Fe_fwhm':[3000,'uniform',2000,6000]}
         
-        for name in list(priors.keys()):
-            priors[name] = priors[name]
+        for name in list(priors_update.keys()):
+            priors[name] = priors_update[name]
 
         wave = self.obs_wave.copy()
         flux = self.D1_spectrum.copy()
@@ -1713,10 +1714,10 @@ class Cube:
     
         if models=='Outflow':
             
-            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors)
+            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
             Fits_sig.fitting_optical(model='gal')
                 
-            Fits_out = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors)
+            Fits_out = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
             Fits_out.fitting_optical(model='outflow')
             
             if Fits_out.BIC-Fits_sig.BIC <-2:
@@ -1751,7 +1752,7 @@ class Cube:
             
             
         elif models=='Single_only':
-            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors)
+            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
             Fits_sig.fitting_optical(model='gal' )
                
             self.D1_fit_results = Fits_sig.props
@@ -1764,7 +1765,7 @@ class Cube:
             self.dBIC = 3
             
         elif models=='Outflow_only':
-            Fits_out = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors)
+            Fits_out = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
             Fits_out.fitting_optical(model='outflow' )
                 
             print('BICM', Fits_out.BIC)
@@ -1777,7 +1778,7 @@ class Cube:
             self.dBIC = 3
              
         else:
-            Exception('Sorry, models keyword not understood: Outflow_only, Single_only, Outflow')
+            raise Exception('Sorry, models keyword not understood: Outflow_only, Single_only, Outflow')
         
         
         self.D1_fit_full.corner()
@@ -1787,13 +1788,13 @@ class Cube:
         ax1.yaxis.tick_left()
         ax2.yaxis.tick_left()
         
-        emplot.plotting_optical(self.D1_fit_full, ax1, errors=True, residual='error', axres=ax2)
+        emplot.plotting_optical(self.D1_fit_full, ax1, residual='error', axres=ax2)
         plt.savefig(self.savepath+'Diagnostics/1D_spectrum_optical_fit.pdf')
 
         self.fit_plot = [f,ax1,ax2]  
             
     
-    def fitting_collapse_general(self,fitted_model, labels, priors, logprior, nwalkers=64,use=np.array([]), N=6000 ):
+    def fitting_collapse_general(self,fitted_model, labels, priors, logprior, nwalkers=64,use=np.array([]), N=6000, sampler='emcee'):
         wave = self.obs_wave.copy()
         flux = self.D1_spectrum.copy()
         error = self.D1_spectrum_er.copy()
@@ -1802,18 +1803,19 @@ class Cube:
         if len(use)==0:
             use = np.linspace(0, len(wave)-1, len(wave), dtype=int)
             
-        Fits_gen = emfit.Fitting(wave[use], flux[use], error[use], z, priors=priors, N=10000)
+        Fits_gen = emfit.Fitting(wave[use], flux[use], error[use], z, priors=priors, N=N, sampler=sampler)
         Fits_gen.fitting_general(fitted_model, labels, logprior, nwalkers=nwalkers)
         
         self.D1_fit_results = Fits_gen.props
         self.D1_fit_chain = Fits_gen.chains
         self.D1_fit_model = Fits_gen.fitted_model
+        self.D1_fit_full = Fits_gen
         self.z = Fits_gen.props['popt'][0]
 
         f,ax = plt.subplots(1)
 
-        ax.plot(self.wave, self.flux, drawstyle='steps-mid')
-        ax.plot(self.wave, Fits_gen.yeval, 'r--')
+        ax.plot(wave[use], flux[use], drawstyle='steps-mid')
+        ax.plot(wave[use], Fits_gen.yeval, 'r--')
         plt.savefig(self.savepath+'Diagnostics/1D_spectrum_general_fit.pdf')
 
             
@@ -2003,7 +2005,7 @@ class Cube:
 
                     Spax_mask_pick = ThD_mask.copy()
                     Spax_mask_pick[:,:,:] = True
-                    Spax_mask_pick[:, i-step:i+upper_lim, j-step:j+upper_lim] = False
+                    Spax_mask_pick[:, max(i-step, 0):i+step+1, max(j-step, 0):j+step+1] = False
 
                     if self.instrument=='NIRSPEC_IFU':
                         total_mask = np.logical_or(Spax_mask_pick, self.sky_clipped)
@@ -2111,7 +2113,7 @@ class Cube:
                     Spax_mask_pick = ThD_mask.copy()
                     Spax_mask_pick[:,:,:] = True
                     if sp_binning=='Nearest':
-                        Spax_mask_pick[:, i-step:i+step, j-step:j+step] = False
+                        Spax_mask_pick[:, max(i-step, 0):i+step+1, max(j-step, 0):j+step+1] = False
                     if sp_binning=='Single':
                         Spax_mask_pick[:, i, j] = False
 
@@ -2145,7 +2147,7 @@ class Cube:
             pickle.dump(Unwrapped_cube, fp)
      
 
-    def Regional_Spec(self, center=[30,30], rad=0.4, err_range=None, manual_mask=np.array([]), boundary=None):
+    def Regional_Spec(self, center=[30,30], rad=0.4, err_range=[0], manual_mask=np.array([]), boundary=2.4):
         '''
         Extracting regional spectra to be fitted.
 
@@ -2178,7 +2180,10 @@ class Cube:
         mask_catch[:,:,:] = True
         header  = self.header
         #arc = np.round(1./(header['CD2_2']*3600))
-        arc = np.round(1./(header['CDELT2']*3600))
+        try:
+            arc = np.round(1./(header['CD2_2']*3600))
+        except KeyError:
+            arc = np.round(1./(header['CDELT2']*3600))
         
         
         if len(manual_mask)==0:
@@ -2238,7 +2243,7 @@ class Cube:
                 error[self.obs_wave>boundary] = error2
                 D1_spectrum_er = error
             else:
-                D1_spectrum_er = stats.sigma_clipped_stats(self.D1_spectrum,sigma=3)[2]*np.ones(len(self.D1_spectrum)) #STD_calc(wave/(1+self.z)*1e4,self.D1_spectrum, self.band)* np.ones(len(self.D1_spectrum))
+                D1_spectrum_er = stats.sigma_clipped_stats(D1_spectrum,sigma=3)[2]*np.ones(len(D1_spectrum)) #STD_calc(wave/(1+self.z)*1e4,self.D1_spectrum, self.band)* np.ones(len(self.D1_spectrum))
 
         return D1_spectrum, D1_spectrum_er, mask_catch
 
@@ -2248,9 +2253,10 @@ class Cube:
         if PSF_match==True:
             print('Now PSF matching')
             if wv_ref == 0:
-                wv_ref, = self.obs_wave[-1]
-        
-            theta = self.header['PA_V3']-138
+                wv_ref = self.obs_wave[-1]
+            if theta is None:
+                theta = self.header['PA_V3']-138
+            theta = np.deg2rad(theta)  # astropy kernels take the angle in radians
             psf_matched = self.flux.copy()
             error_matched = self.error_cube.copy()
             for its in tqdm.tqdm(enumerate(self.obs_wave[ self.obs_wave<wv_ref])):
@@ -2273,7 +2279,7 @@ class Cube:
 
 
             self.flux = np.ma.masked_invalid(psf_matched.data.copy())
-            self.error = error_matched.copy()
+            self.error_cube = error_matched.copy()
             
             self.mask_JWST(plot=0, threshold=self.masking_threshold, spe_ma= self.channel_mask)
         else:

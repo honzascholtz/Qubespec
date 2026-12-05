@@ -321,7 +321,8 @@ Something didnt fit right? lets refit it.
 
 There is a decent chance that not all (800?) fits are going to be perfect on the first try. Actually, it is quite likely.
 Therefore, I have written few "topup" functions. These functions have the same syntax as the corresponding ``Spaxel_fitting``
-method but also take a ``to_fit`` argument, a list of ``[y, x]`` pixel coordinate pairs to refit. The method name depends on
+method but also take a ``to_fit`` argument, a list of ``[x, y]`` (column, row) pixel coordinate pairs to refit.
+The spectra are re-read from the unwrapped cube, so failed fits can be refitted too. The method name depends on
 the class you are using: it is ``Spaxel_toptup`` (note the extra "t") on ``QubeSpec.Spaxel.Halpha``, ``QubeSpec.Spaxel.OIII``
 and ``QubeSpec.Spaxel.Halpha_OIII``, and ``Spaxel_topup`` (no extra "t") on ``QubeSpec.Spaxel.general``:
 

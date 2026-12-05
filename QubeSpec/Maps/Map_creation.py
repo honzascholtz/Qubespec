@@ -73,8 +73,8 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
 
 
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
 
     Result_cube_narrow = np.zeros_like(Cube.flux.data)
     Result_cube_broad = np.zeros_like(Cube.flux.data)
@@ -113,7 +113,7 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
         
         try:
             Result_cube_data[:,i,j] = Fits.fluxs.data
-            Result_cube_error[:,i,j] = Fits.error.data
+            Result_cube_error[:,i,j] = np.asarray(Fits.errors)
             Result_cube[:,i,j] = Fits.yeval
         except:
             lds=0
@@ -149,10 +149,10 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
 
             if flag=='outflow':
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
 
 
             p = ax.get_ylim()[1]
@@ -328,8 +328,8 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
     map_nii_out = np.full((4,Cube.dim[0], Cube.dim[1]), np.nan)
 
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
     # =============================================================================
     #        Filling these maps
     # =============================================================================
@@ -364,7 +364,7 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
 
         Result_cube_data[:,i,j] = Fits.fluxs.data
         try:
-            Result_cube_error[:,i,j] = Fits.error.data
+            Result_cube_error[:,i,j] = np.asarray(Fits.errors)
         except:
             lds=0
         Result_cube[:,i,j] = Fits.yeval
@@ -395,10 +395,10 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
 
             if flag=='outflow':
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
 
         else:
             flux_hal, p16_hal, p84_hal = sp.flux_calc_mcmc(Fits, 'Hat',Cube.flux_norm)
@@ -622,8 +622,8 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
     #        Filling these maps
     # =============================================================================
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
 
     Spax = PdfPages(Cube.savepath+Cube.ID+'_Spaxel_Halpha_OIII_fit_detection_only'+add+'.pdf')
 
@@ -657,7 +657,7 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
 
         Result_cube_data[:,i,j] = Fits.fluxs.data
         try:
-            Result_cube_error[:,i,j] = Fits.error.data
+            Result_cube_error[:,i,j] = np.asarray(Fits.errors)
         except:
             lds=0
         Result_cube[:,i,j] = Fits.yeval
@@ -709,10 +709,10 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
 
             if flag=='outflow':
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
                 zout =  Fits.props['z'][0]+ Fits.props['outflow_vel'][0]/3e5*(1+Fits.props['z'][0])
                 ptp = [zout, 0, 0,\
                    Fits.props['Hal_out_peak'][0], Fits.props['NII_out_peak'][0], Fits.props['outflow_fwhm'][0],\
@@ -779,19 +779,19 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
             flux_oiiin, p16_oiiin,p84_oiiin = sp.flux_calc_mcmc(Fits, 'OIIIn', Cube.flux_norm)
             map_oiii_nar[1,i,j],map_oiii_nar[2,i,j],map_oiii_nar[3,i,j] = flux_oiiin, p16_oiiin,p84_oiiin
 
-            if (map_narrow_fwhm[0,i,j]==np.nan):
+            if np.isnan(map_narrow_fwhm[0,i,j]):
                 map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
                 map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
 
                 map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
                 map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
 
-            if (flag=='outflow') & (map_outflow_fwhm[0,i,j]==np.nan):
+            if (flag=='outflow') & np.isnan(map_outflow_fwhm[0,i,j]):
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
             if (flag=='outflow'):
                 flux_oiiiw, p16_oiiiw,p84_oiiiw = sp.flux_calc_mcmc(Fits, 'OIIIw', Cube.flux_norm)
                 map_oiii_out[1,i,j],map_oiii_out[2,i,j],map_oiii_out[3,i,j] = flux_oiiiw, p16_oiiiw,p84_oiiiw
@@ -1171,8 +1171,8 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
     #        Filling these maps
     # =============================================================================
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
 
     Result_cube_narrow = np.zeros_like(Cube.flux.data)
     Result_cube_broad = np.zeros_like(Cube.flux.data)
@@ -1204,7 +1204,7 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
 
         Result_cube_data[:,i,j] = Fits.fluxs.data
         try:
-            Result_cube_error[:,i,j] = Fits.error.data
+            Result_cube_error[:,i,j] = np.asarray(Fits.errors)
         except:
             lds=0
         Result_cube[:,i,j] = Fits.yeval
@@ -1258,10 +1258,10 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
             flux_brd = sp.flux_calc_mcmc(Fits, 'Haw', Cube.flux_norm)
             if flux_brd[0]/flux_brd[1]>3:
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
 
 
         else:     
@@ -1317,7 +1317,7 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
             map_oiii_v50[:,i,j] = kins_par['v50']
             map_oiii_vel[:,i,j] = kins_par['vel_peak']
 
-            if (map_narrow_fwhm[0,i,j]==np.nan):
+            if np.isnan(map_narrow_fwhm[0,i,j]):
                 map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
                 map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
 
@@ -1325,12 +1325,12 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
                 map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
 
             flux_brd = sp.flux_calc_mcmc(Fits, 'OIIIw', Cube.flux_norm)
-            if (flux_brd[0]/flux_brd[1]>3) & (map_outflow_fwhm[0,i,j]==np.nan): #if (flag=='outflow') & (map_outflow_fwhm[0,i,j]==np.nan):
+            if (flux_brd[0]/flux_brd[1]>3) & np.isnan(map_outflow_fwhm[0,i,j]): #if (flag=='outflow') & np.isnan(map_outflow_fwhm[0,i,j]):
                 map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
 
                 map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
 
             p = baxes.get_ylim()[0][1]
             baxes.text(4810, p*0.9 , 'OIII W80 = '+str(np.round(kins_par['w80'][0],2)) )
@@ -1662,8 +1662,8 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
     #         Setting up the maps
     # =============================================================================
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
     
     info_keys = list(info.keys())
 
@@ -1700,17 +1700,14 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
     # =============================================================================
     for row in tqdm.tqdm(range(len(results))):
 
-        try:
-            i,j, Fits = results[row]
-        except:
-            ls=0
+        i,j, Fits = results[row][:3]  # failed general fits may carry an extra entry
         if str(type(Fits)) == "<class 'dict'>":
             failed_fits+=1
             continue
 
         Result_cube_data[use,i,j] = Fits.fluxs.data.copy()
         try:
-            Result_cube_error[use,i,j] = Fits.error.data.copy()
+            Result_cube_error[use,i,j] = np.asarray(Fits.errors).copy()
         except:
             lds=0
         Result_cube[use,i,j] = Fits.yeval
@@ -1847,8 +1844,8 @@ def Map_creation_general_197(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
     #         Setting up the maps
     # =============================================================================
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
     
     info_keys = list(info.keys())
 
@@ -1888,17 +1885,14 @@ def Map_creation_general_197(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
     # =============================================================================
     for row in tqdm.tqdm(range(len(results))):
 
-        try:
-            i,j, Fits = results[row]
-        except:
-            ls=0
+        i,j, Fits = results[row][:3]  # failed general fits may carry an extra entry
         if str(type(Fits)) == "<class 'dict'>":
             failed_fits+=1
             continue
 
         Result_cube_data[use,i,j] = Fits.fluxs.data.copy()
         try:
-            Result_cube_error[use,i,j] = Fits.error.data.copy()
+            Result_cube_error[use,i,j] = np.asarray(Fits.errors).copy()
         except:
             lds=0
         Result_cube[use,i,j] = Fits.yeval
