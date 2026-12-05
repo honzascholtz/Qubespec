@@ -1226,7 +1226,7 @@ def error_scaling(obs_wave,flux, error_var, err_range, boundary, exp=0):
             
     error[error==0] = np.mean(error)*10
     try:
-        error[error.mask==True] = np.ma.mean(error)*10
+        error[error.mask] = np.ma.mean(error)*10
         error = error.data
     except:
         lsk=0
@@ -1343,7 +1343,7 @@ def Image_center_fit(image, init_loc, plot_it = 0, mask=None):
 
     
     dm = (x,y)
-    popt, pcov = opt.curve_fit(twoD_Gaussian, dm, image.ravel(),  p0=initial_guess, bounds=([0, 0, 0, 0.1,0.1, -np.inf, -np.inf],[np.inf, np.inf, np.inf, 5,5, np.inf, np.inf]))
+    popt, pcov = opt.curve_fit(twoD_Gaussian, dm, image.ravel(),  p0=initial_guess, bounds=([0, 0, 0, 0.1,0.1, -np.inf, -np.inf],[np.inf, np.inf, np.inf, 5,5, np.inf, np.inf]))  # pylint: disable=unbalanced-tuple-unpacking
     popt_l = popt.copy()
     popt_l[0] = 1
     er = np.sqrt(np.diag(pcov))

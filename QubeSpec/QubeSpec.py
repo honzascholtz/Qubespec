@@ -485,7 +485,7 @@ class Cube:
 
             try:
                 dm = (x,y)
-                popt, pcov = opt.curve_fit(sp.twoD_Gaussian, dm, data.ravel(), p0=initial_guess)
+                popt, pcov = opt.curve_fit(sp.twoD_Gaussian, dm, data.ravel(), p0=initial_guess)  # pylint: disable=unbalanced-tuple-unpacking
 
                 er = np.sqrt(np.diag(pcov))
 
@@ -1349,58 +1349,58 @@ class Cube:
             self.dBIC = 3
             
         elif (models=='BLR') | (models=='BLR_only'):   
-             Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
-             Fits_sig.fitting_Halpha_OIII(model='BLR' )
-             
-             self.D1_fit_results = Fits_sig.props
-             self.D1_fit_chain = Fits_sig.chains
-             self.D1_fit_model = Fits_sig.fitted_model
-             self.z = Fits_sig.props['popt'][0]
-             self.D1_fit_full = Fits_sig
+            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
+            Fits_sig.fitting_Halpha_OIII(model='BLR' )
+            
+            self.D1_fit_results = Fits_sig.props
+            self.D1_fit_chain = Fits_sig.chains
+            self.D1_fit_model = Fits_sig.fitted_model
+            self.z = Fits_sig.props['popt'][0]
+            self.D1_fit_full = Fits_sig
 
-             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
-             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
-             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
-             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
-             self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
-             
-             self.dBIC = 3
+            self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
+            self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
+            self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
+            self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
+            
+            self.dBIC = 3
 
         elif models=='BLR_simple':   
-             Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
-             Fits_sig.fitting_Halpha_OIII(model='BLR_simple' )
-             
-             self.D1_fit_results = Fits_sig.props
-             self.D1_fit_chain = Fits_sig.chains
-             self.D1_fit_model = Fits_sig.fitted_model
-             self.z = Fits_sig.props['popt'][0]
-             self.D1_fit_full = Fits_sig
+            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
+            Fits_sig.fitting_Halpha_OIII(model='BLR_simple' )
+            
+            self.D1_fit_results = Fits_sig.props
+            self.D1_fit_chain = Fits_sig.chains
+            self.D1_fit_model = Fits_sig.fitted_model
+            self.z = Fits_sig.props['popt'][0]
+            self.D1_fit_full = Fits_sig
 
-             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
-             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
-             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
-             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
-             self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
+            self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
+            self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
+            self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
+            self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
      
-             self.dBIC = 3
+            self.dBIC = 3
 
         elif models=='QSO_BKPL':   
-             Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
-             Fits_sig.fitting_Halpha_OIII(model='QSO_BKPL' )
-             
-             self.D1_fit_full = Fits_sig
-             self.D1_fit_results = Fits_sig.props
-             self.D1_fit_chain = Fits_sig.chains
-             self.D1_fit_model = Fits_sig.fitted_model
-             self.z = Fits_sig.props['popt'][0]
-             '''
-             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
-             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
-             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
-             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
-             self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
-             '''
-             
+            Fits_sig = emfit.Fitting(wave, flux, error, self.z,N=N,progress=progress, priors=priors, sampler=sampler)
+            Fits_sig.fitting_Halpha_OIII(model='QSO_BKPL' )
+            
+            self.D1_fit_full = Fits_sig
+            self.D1_fit_results = Fits_sig.props
+            self.D1_fit_chain = Fits_sig.chains
+            self.D1_fit_model = Fits_sig.fitted_model
+            self.z = Fits_sig.props['popt'][0]
+            '''
+            self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
+            self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
+            self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
+            self.SNR_nii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'NII')
+            '''
+            
         else:
             raise Exception('models variable in fitting_collapse_Halpha_OIII not understood. Outflow variables: Single_only, Outflow_only, BLR, QSO_BKPL, BLR_simple')
         labels= list(self.D1_fit_chain.keys())[1:]
@@ -2000,7 +2000,7 @@ class Cube:
 
             for j in y:
                 #j=j+step
-                if Spax_mask[i,j]==False:
+                if not Spax_mask[i,j]:
                     #print i,j
 
                     Spax_mask_pick = ThD_mask.copy()
@@ -2108,7 +2108,7 @@ class Cube:
         Unwrapped_cube = []
         for i in tqdm.tqdm(x):
             for j in y:
-                if Spax_mask[i,j]==False:
+                if not Spax_mask[i,j]:
                     
                     Spax_mask_pick = ThD_mask.copy()
                     Spax_mask_pick[:,:,:] = True
@@ -2129,7 +2129,7 @@ class Cube:
                         error = sp.error_scaling(self.obs_wave, flx_spax_m, Var_er, err_range, boundary,\
                                                    exp=0)
                         try:
-                            error[error.mask==True] = np.ma.median(error)
+                            error[error.mask] = np.ma.median(error)
                         except:
                             pass
                     else:
@@ -2250,7 +2250,7 @@ class Cube:
     def PSF_matching(self, PSF_match=True, psf_fce=sp.NIRSpec_IFU_PSF, wv_ref=0, theta=None):
         from astropy.convolution import convolve_fft  
         from astropy.convolution import Gaussian2DKernel
-        if PSF_match==True:
+        if PSF_match:
             print('Now PSF matching')
             if wv_ref == 0:
                 wv_ref = self.obs_wave[-1]

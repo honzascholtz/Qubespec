@@ -236,6 +236,7 @@ class Fitting:
             raise ValueError(f'Initial guess is outside of the higher bounds in {list(np.array(self.labels)[use])}')
         
         from scipy.optimize import curve_fit
+        # pylint: disable-next=unbalanced-tuple-unpacking
         popt, pcov = curve_fit(self.fitted_model, self.wave_fitloc, self.flux_fitloc, \
                                p0= self.pos_l, sigma=self.error_fitloc,\
                              bounds = self.bounds_est(), maxfev=10000)
@@ -400,7 +401,7 @@ class Fitting:
         self.template = Fe_template
         self._setup_()
         self.fit_loc = np.where((self.wave>4700*(1+self.z)/1e4)&(self.wave<5100*(1+self.z)/1e4))[0]
-        if (expand_prism==1) | (expand_prism==True):
+        if expand_prism:
             self.fit_loc = np.where((self.wave>4600*(1+self.z)/1e4)&(self.wave<5600*(1+self.z)/1e4))[0]
 
         sel=  np.where((self.wave<5025*(1+self.z)/1e4)& (self.wave>4980*(1+self.z)/1e4))[0]
@@ -688,7 +689,7 @@ class Fitting:
         
         self._setup_()
 
-        if odd==True:
+        if odd:
             if len(self.flux_fitloc) % 2 == 0:
                 self.flux_fitloc = self.flux_fitloc[:-1]
                 self.wave_fitloc = self.wave_fitloc[:-1]

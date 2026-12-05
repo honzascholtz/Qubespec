@@ -1249,6 +1249,7 @@ def create_general_maps(cube, emission_line_info: Dict[str, EmissionLineInfo],
             line_maps[line_name]['flux'][0, i, j] = snr
             
             # Calculate flux
+            # pylint: disable-next=unbalanced-tuple-unpacking
             flux, p16, p84, std = sp.flux_calc_mcmc(
                 fits_obj,
                 'general',

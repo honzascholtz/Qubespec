@@ -162,8 +162,8 @@ def fill_cube(array, fill, mask):
     shapes = mask.shape
     for j in range(shapes[1]):
         for i in range(shapes[0]):
-           if mask[i,j]==True:
-               array_copy[:,i,j] = fill
+            if mask[i,j]:
+                array_copy[:,i,j] = fill
     return array_copy
 
 def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add='',\
