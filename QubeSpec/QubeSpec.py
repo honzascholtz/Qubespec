@@ -53,7 +53,6 @@ try:
     with open(PATH_TO_FeII+'/Preconvolved_FeII.txt', "rb") as fp:
         Templates= pickle.load(fp)
     has_FeII = True
-    print(has_FeII)
 
 except FileNotFoundError:
     from .Models.FeII_comp import *
