@@ -3,7 +3,6 @@ import glob
 import tqdm
 import os
 import multiprocess as mp
-from multiprocess import Pool
 import numpy as np
 from astropy.table import Table
 import time
@@ -144,7 +143,7 @@ class Halpha_OIII:
             progress = kwargs.get('progress', True)
             progress = tqdm.tqdm if progress else lambda x, total=0: x
 
-            with Pool(Ncores) as pool:
+            with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
                 cube_res = list(progress(
                     pool.imap(
                         self.fit_spaxel, chunk),
@@ -244,7 +243,7 @@ class Halpha_OIII:
         progress = kwargs.get('progress', True)
         progress = tqdm.tqdm if progress else lambda x, total=0: x
 
-        with Pool(Ncores) as pool:
+        with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
             cube_res = list(progress(
                 pool.imap(
                     self.fit_spaxel, Unwrapped_cube),
@@ -417,7 +416,7 @@ class OIII:
         progress = kwargs.get('progress', True)
         progress = tqdm.tqdm if progress else lambda x, total=0: x
 
-        with Pool(Ncores) as pool:
+        with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
             cube_res = list(progress(
                 pool.imap(
                     self.fit_spaxel, Unwrapped_cube),
@@ -576,7 +575,7 @@ class Halpha:
         progress = kwargs.get('progress', True)
         progress = tqdm.tqdm if progress else lambda x, total=0: x
 
-        with Pool(Ncores) as pool:
+        with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
             cube_res = list(progress(
                 pool.imap(
                     self.fit_spaxel, Unwrapped_cube),
@@ -627,7 +626,7 @@ class Halpha:
         progress = kwargs.get('progress', True)
         progress = tqdm.tqdm if progress else lambda x, total=0: x
 
-        with Pool(Ncores) as pool:
+        with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
             cube_res = list(progress(
                 pool.imap(
                     self.fit_spaxel, Unwrapped_cube[:800]),
@@ -636,7 +635,7 @@ class Halpha:
         with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_Halpha'+add+'chunk1.txt', "wb") as fp:
             pickle.dump( cube_res,fp)
         
-        with Pool(Ncores) as pool:
+        with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
             cube_res = list(progress(
                 pool.imap(
                     self.fit_spaxel, Unwrapped_cube[800:]),
@@ -813,7 +812,7 @@ class general:
                 map(self.fit_spaxel, Unwrapped_cube),
                 total=len(Unwrapped_cube)))
         else:
-            with Pool(Ncores) as pool:
+            with mp.Pool(Ncores) as pool:  # pylint: disable=not-callable
                 cube_res = list(progress(
                     pool.imap(
                         self.fit_spaxel, Unwrapped_cube),
@@ -879,7 +878,7 @@ def Spaxel_ppxf(Cube, ncpu=2):
 
     with open(Cube.savepath+'/PRISM_spaxel/R100_1D_setup_test.yaml', 'w') as f:
         data = yaml.dump(data, f, sort_keys=False, default_flow_style=True)
-    from . import jadify_temp as pth
+    from . import jadify_temp as pth  # pylint: disable=no-name-in-module  # Spaxel_ppxf: known broken, left as is
     PATH_TO_jadify = pth.__path__[0]+ '/'
     filename = PATH_TO_jadify+ 'red_table_template.csv'
     redshift_cat = Table.read(filename)

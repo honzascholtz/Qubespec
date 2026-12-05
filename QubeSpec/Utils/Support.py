@@ -483,11 +483,10 @@ def unwrap_chain(res):
     return chains
 
 def QFitsview_mask(filepath):
-    mask_load = pyfits.getdata(filepath)
-    mask = ~mask_load
-    mask[mask==-1] = 1
-    mask[mask==-2] = 0
-    return mask
+    # QFitsView saves 1 for the selected spaxels; return 1 where nothing was selected and
+    # 0 on the selection (what ~ did for integer data - it raised for float FITS data).
+    mask_load = np.asarray(pyfits.getdata(filepath))
+    return (mask_load == 0).astype(int)
 
 def flux_calc_general(wv_cent, res, fwhm_name, peak_name, lsf=0):
     """
@@ -1319,20 +1318,6 @@ def NIRCam_image(Cube, possible_filters=( 'F356W_FPHO', 'F444W_FPHO')):
     return NIRCam_image, filter_wav_um
 
 
-def twoD_Gaussian(dm, amplitude, xo, yo, sigma_x, sigma_y, theta, offset): 
-    """ 2D Gaussian array used to find center of emission 
-	
-	"""
-    x, y = dm
-    xo = float(xo)
-    yo = float(yo)    
-    a = (np.cos(theta)**2)/(2*sigma_x**2) + (np.sin(theta)**2)/(2*sigma_y**2)
-    b = -(np.sin(2*theta))/(4*sigma_x**2) + (np.sin(2*theta))/(4*sigma_y**2)
-    c = (np.sin(theta)**2)/(2*sigma_x**2) + (np.cos(theta)**2)/(2*sigma_y**2)
-    g = offset + amplitude*np.exp( - (a*((x-xo)**2) + 2*b*(x-xo)*(y-yo) 
-                            + c*((y-yo)**2)))
-    return g.ravel()
-
 def Image_center_fit(image, init_loc, plot_it = 0, mask=None):
     import astropy.stats as stats
     rms = stats.sigma_clipped_stats(image, sigma=3)[2]
@@ -1370,7 +1355,7 @@ def Image_center_fit(image, init_loc, plot_it = 0, mask=None):
     if plot_it==1:
         
         plt.figure()
-        plt.imshow(image, vmin=-rms, vmax=5*rms, cmap='gray')
+        plt.imshow(image, vmin=-rms, vmax=5*rms, cmap='gray')  # pylint: disable=invalid-unary-operand-type
 
         data_fit = twoD_Gaussian((x,y), *popt_l)
 
