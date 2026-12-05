@@ -24,6 +24,15 @@ import QubeSpec
 
 More information can be found at https://qubespec.readthedocs.io/en/latest/
 
+# Running the tests
+
+From the repository root (needs `pytest`):
+```
+python -m pytest              # full suite, ~10 s
+python -m pytest -m "not slow"  # skip the emcee fits
+```
+The tests build synthetic spectra from QubeSpec's own models, so fits are checked against known parameters.
+
 11/3/22 - Added support for mapping the emission - spaxel by spaxel fitting for the [OIII] emission. Currently fitting a single Gaussian profile - outflow detection and mapping will be done differently.
 
 10/3/22 - Added function for calculating the fluxes. Some new support for fitting the maps using least dqaure fitting. However, it is now broken do not use.
