@@ -80,10 +80,24 @@ class Fitting:
 
     priors: dict - optional
         dictionary with all of the priors to update
-        
+
+    sampler : str - optional
+        'emcee' (default), 'leastsq' (scipy curve_fit) or 'blackjax' (NUTS; needs jax and
+        blackjax installed)
+
+    blackjax : dict - optional
+        settings for sampler='blackjax', updating ``Fitting.BLACKJAX_DEFAULTS``: 'num_warmup',
+        'num_samples' and 'num_chains' (NUTS steps per chain), 'seed' and 'init_jitter'.
+        Change ``Fitting.BLACKJAX_DEFAULTS`` itself to set them for fits started by Cube or
+        Spaxel methods.
+
     """
-       
-    def __init__(self, wave=np.array([]), flux=np.array([]), error=np.array([]), z=1, N=5000,ncpu=1, progress=True,sampler='emcee', priors= {'z':[0, 'normal_hat', 0,0.003,0,0]}):
+
+    BLACKJAX_DEFAULTS = {'method': 'nuts', 'num_warmup': 1000, 'num_samples': 1000,
+                         'num_chains': 4, 'seed': 0, 'init_jitter': 0.1}
+    SAMPLERS = ('emcee', 'leastsq', 'blackjax')
+
+    def __init__(self, wave=np.array([]), flux=np.array([]), error=np.array([]), z=1, N=5000,ncpu=1, progress=True,sampler='emcee', priors= {'z':[0, 'normal_hat', 0,0.003,0,0]}, blackjax=None):
         # Deep-copy the user's priors: _setup_ fills in the redshift entries in place, and
         # without a copy that write leaks into the caller's dict (and into mutable default
         # arguments), so the next fit silently reuses this object's redshift window.
@@ -121,8 +135,12 @@ class Fitting:
         if len(error) > 0 and len(flux) > 0 and len(error) != len(flux):
             raise ValueError("Error array must have same length as flux")
         
-        if sampler not in ['emcee', 'leastsq']:
-            raise ValueError("Sampler must be 'emcee' or 'leastsq'")
+        if sampler not in self.SAMPLERS:
+            raise ValueError(f"Sampler must be one of {self.SAMPLERS}")
+        unknown = set(blackjax or {}) - set(self.BLACKJAX_DEFAULTS)
+        if unknown:
+            raise ValueError(f'Unknown blackjax settings {sorted(unknown)}; '
+                             f'valid keys: {list(self.BLACKJAX_DEFAULTS)}')
         
         if z <= 0:
             raise ValueError("Redshift must be positive")
@@ -139,6 +157,7 @@ class Fitting:
         self.error = error.copy() # errors
         self.ncpu= ncpu # number of cpus to use in the fit 
         self.sampler = sampler
+        self.blackjax_settings = {**self.BLACKJAX_DEFAULTS, **(blackjax or {})}
 
         
 
@@ -249,6 +268,63 @@ class Fitting:
             self.props[name] = [popt[i], errs[i], errs[i]]
             self.chains[name] = np.random.normal(popt[i], errs[i], size=1000)
     
+    def _fit_blackjax(self, model_name='custom'):
+        """Sample the posterior with BlackJax NUTS; same outputs as :meth:`_fit_emcee`.
+
+        Uses ``self.fitted_model.jax`` (provided by every general_model-generated model) or, for
+        fitting_general, the model itself if it is written with jax.numpy. Diagnostics are
+        stored in ``self.nuts_info``.
+        """
+        settings = {**self.BLACKJAX_DEFAULTS, **getattr(self, 'blackjax_settings', {})}
+        if settings['method'] != 'nuts':
+            raise ValueError(f"blackjax method {settings['method']!r} not supported; use 'nuts'")
+        if getattr(self, 'template', None) not in (None, 0):
+            raise NotImplementedError("sampler='blackjax' does not support FeII templates yet; "
+                                      "use sampler='emcee'")
+        if self.log_prior_fce is not logprior_general:
+            raise NotImplementedError("sampler='blackjax' only supports the built-in priors, not "
+                                      "a custom logprior function; use sampler='emcee'")
+        try:
+            from . import jax_sampling  # pylint: disable=import-outside-toplevel
+        except (ImportError, AttributeError) as err:  # AttributeError: jax/numpy mismatch
+            raise ImportError("sampler='blackjax' needs working jax and blackjax installs "
+                              f"(see requirements_jax.txt): {err}") from err
+
+        model_jax = getattr(self.fitted_model, 'jax', self.fitted_model)
+        jax_sampling.check_traceable(model_jax, self.wave_fitloc, self.pos_l)
+        samples, log_prob, self.nuts_info = jax_sampling.run_nuts(
+            model_jax, self.pr_code, self.pos_l, self.wave_fitloc, self.flux_fitloc,
+            self.error_fitloc, num_warmup=settings['num_warmup'],
+            num_samples=settings['num_samples'], num_chains=settings['num_chains'],
+            seed=settings['seed'], init_jitter=settings['init_jitter'])
+
+        self.flat_samples = samples.reshape(-1, samples.shape[-1])
+        self.chains = {'name': model_name}
+        for i, label in enumerate(self.labels):
+            self.chains[label] = self.flat_samples[:, i]
+        self.props = self.prop_calc()
+        self.like_chains = log_prob.reshape(-1)
+
+        info = self.nuts_info
+        if info['num_divergent'] > 0:
+            warnings.warn(f"NUTS: {info['num_divergent']} divergent transitions; the posterior "
+                          "may be biased. Check the priors or increase num_warmup.")
+        bad = [lab for lab, r in zip(self.labels, info['rhat']) if r > 1.01]
+        if bad:
+            warnings.warn(f'NUTS: R-hat > 1.01 for {bad}; the chains have not converged. '
+                          'Increase num_warmup/num_samples.')
+
+    def _run_sampler(self):
+        """Run the sampler chosen with ``Fitting(sampler=...)``."""
+        if self.sampler == 'emcee':
+            self._fit_emcee()
+        elif self.sampler == 'leastsq':
+            self._fit_curvefit()
+        elif self.sampler == 'blackjax':
+            self._fit_blackjax()
+        else:
+            raise ValueError(f'Sampler value not understood. Should be one of {self.SAMPLERS}')
+
     def _post_process(self):
         self.chi2 = np.nansum(((self.flux_fitloc-self.fitted_model(self.wave_fitloc, *self.props['popt']))**2)/self.error_fitloc**2)
         self.BIC = self.chi2+ len(self.props['popt'])*np.log(len(self.flux_fitloc))
@@ -366,12 +442,7 @@ class Fitting:
         self.pr_code = self.prior_create()
         self._generate_init_walkers()
         self._logprior_test()
-        if self.sampler =='emcee':
-            self._fit_emcee()
-        elif self.sampler=='leastsq':
-            self._fit_curvefit()
-        else:
-            raise ValueError('Sampler value not understood. Should be emcee or leastsq')
+        self._run_sampler()
 
         self._post_process()
         
@@ -495,12 +566,7 @@ class Fitting:
         self._generate_init_walkers()
         self._logprior_test()
 
-        if self.sampler =='emcee':     
-            self._fit_emcee()
-        elif self.sampler=='leastsq':
-            self._fit_curvefit()
-        else:
-            raise ValueError('Sampler value not understood. Should be emcee or leastsq')
+        self._run_sampler()
         
         self._post_process()
         
@@ -618,12 +684,7 @@ class Fitting:
         self._generate_init_walkers()
         self._logprior_test()
 
-        if self.sampler =='emcee':
-            self._fit_emcee()
-        elif self.sampler=='leastsq':
-            self._fit_curvefit()
-        else:
-            raise ValueError('Sampler value not understood. Should be emcee or leastsq')
+        self._run_sampler()
 
         self._post_process()
         
@@ -709,12 +770,7 @@ class Fitting:
         self._generate_init_walkers()
         self._logprior_test()
 
-        if self.sampler =='emcee':
-            self._fit_emcee()
-        elif self.sampler=='leastsq':
-            self._fit_curvefit()
-        else:
-            raise ValueError('Sampler value not understood. Should be emcee or leastsq')
+        self._run_sampler()
 
         # Evaluate on the full wavelength grid (self.waves), like the line-specific fits, so
         # yeval lines up with self.fluxs and with the cube even when pixels are masked.
