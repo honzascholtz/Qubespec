@@ -109,7 +109,7 @@ def unwrap_voronoi(Cube, Map_seg, add='', err_range=[0], boundary=2.4 ):
 
     itere = np.unique(Map_seg)
     segs= itere[np.isfinite(itere)]
-    Spax_mask = Cube.Sky_stack_mask[0,:,:]
+    Spax_mask = Cube.Sky_stack_mask[0,:,:].copy()  # a view would overwrite the cube's mask
 
     Unwrapped_cube = []
     for seg in tqdm.tqdm(segs):
@@ -210,8 +210,8 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
     #         Setting up the maps
     # =============================================================================
     Result_cube = np.zeros_like(Cube.flux.data)
-    Result_cube_data = Cube.flux.data
-    Result_cube_error = Cube.error_cube.data
+    Result_cube_data = Cube.flux.data.copy()
+    Result_cube_error = Cube.error_cube.data.copy()
     
     info_keys = list(info.keys())
     
@@ -248,10 +248,7 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
 
     for row in tqdm.tqdm(range(len(results))):
 
-        try:
-            i,j, Fits = results[row]
-        except:
-            ls=0
+        i,j, Fits = results[row][:3]  # failed general fits may carry an extra entry
         if str(type(Fits)) == "<class 'dict'>":
             failed_fits+=1
             continue
@@ -260,7 +257,7 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
         #Result_cube_data[:,mask] = Fits.fluxs.data
         Result_cube_data = fill_cube(Result_cube_data, Fits.fluxs.data, mask)
         try:
-            Result_cube_error= fill_cube(Result_cube_error, Fits.error.data, mask)
+            Result_cube_error= fill_cube(Result_cube_error, np.asarray(Fits.errors), mask)
         except:
             lds=0
         

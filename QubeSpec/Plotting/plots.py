@@ -346,7 +346,7 @@ def plotting_OIII(res, ax: Axes, errors: bool = False,
     sol = res.props
     keys = list(sol.keys())
     z = sol['z'][0]  # Redshift
-    wave = res.wave  # Observed wavelength in microns
+    wave = getattr(res, 'waves', res.wave)  # full grid: aligned with res.fluxs and res.yeval
     fluxs = res.fluxs  # Flux data (potentially masked)
     error = res.error  # Flux uncertainties
     
@@ -514,7 +514,7 @@ def plotting_Halpha(res, ax: Axes, errors: bool = False,
     sol = res.props
     z = sol['popt'][0]  # Redshift from fit
     keys = list(sol.keys())  # Available fit parameters
-    wave = res.wave  # Observed wavelength in microns
+    wave = getattr(res, 'waves', res.wave)  # full grid: aligned with res.fluxs and res.yeval
     fluxs = res.fluxs  # Flux data (potentially masked)
     error = res.error  # Flux uncertainties
     
@@ -656,7 +656,7 @@ def plotting_Halpha_OIII(res, ax: Axes, errors: bool = False,
     sol = res.props
     keys = list(sol.keys())
     z = sol['popt'][0]
-    wave = res.wave
+    wave = getattr(res, 'waves', res.wave)  # full grid: aligned with res.fluxs and res.yeval
     fluxs = res.fluxs
     error = res.error
     
@@ -888,7 +888,7 @@ def plotting_optical(res, ax: Axes, error: np.ndarray = np.array([1]),
     sol = res.props
     keys = list(sol.keys())
     z = sol['popt'][0]
-    wave = res.wave
+    wave = getattr(res, 'waves', res.wave)  # full grid: aligned with res.fluxs and res.yeval
     fluxs = res.fluxs
     error = res.error
     

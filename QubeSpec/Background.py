@@ -112,7 +112,7 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
 
     n_wave, n_x, n_y = self.flux.shape
     self.background = np.full((n_wave, n_x, n_y), np.nan)
-    self.coverage_mask = self.flux.data==np.nan
+    self.coverage_mask = ~np.isfinite(self.flux.data)
     self.coverage_mask = self.coverage_mask[100,:,:]
     if len(source_mask) !=0:
         print('Using supplied source mask')
@@ -168,7 +168,7 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
     
     from scipy import signal
     if wave_smooth:
-        self.backgrond = signal.medfilt(self.background, (wave_smooth, 1, 1))
+        self.background = signal.medfilt(self.background, (wave_smooth, 1, 1))
     
     self.flux_old = self.flux.copy()
     self.flux = self.flux-self.background

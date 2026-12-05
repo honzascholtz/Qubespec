@@ -142,24 +142,28 @@ class Fitting:
 
         
 
-    def _setup_(self, wv= None, expand = False):  
-                
-        if self.priors['z'][0]==0:
-            self.priors['z'][0]=self.z
-            if (self.priors['z'][1]=='normal_hat') & (self.priors['z'][2]==0):
-                self.priors['z'][2] = self.z
-                self.priors['z'][3] = 200/3e5*(1+self.z)
-                self.priors['z'][4] = self.z-1000/3e5*(1+self.z)
-                self.priors['z'][5] = self.z+1000/3e5*(1+self.z)
-        if 'zBLR' in self.priors.keys():
-            if self.priors['zBLR'][0]==0:
-                self.priors['zBLR'][0]=self.z
+    def _fill_redshift_prior(self, name):
+        """Centre an unset redshift prior (``priors[name][2] == 0``) on ``self.z``.
 
-                if (self.priors['zBLR'][1]=='normal_hat'):
-                    self.priors['zBLR'][2] = self.z
-                    self.priors['zBLR'][3] = 200/3e5*(1+self.z)
-                    self.priors['zBLR'][4] = self.z-1000/3e5*(1+self.z)
-                    self.priors['zBLR'][5] = self.z+1000/3e5*(1+self.z)
+        A 'normal' prior written as ``[0, 'normal', 0, sigma]`` means "centred on the
+        redshift"; left as is it would be centred on z=0.
+        """
+        prior = self.priors[name]
+        if prior[0] == 0:
+            prior[0] = self.z
+        if prior[1] == 'normal_hat' and prior[2] == 0:
+            prior[2] = self.z
+            prior[3] = 200/3e5*(1+self.z)
+            prior[4] = self.z-1000/3e5*(1+self.z)
+            prior[5] = self.z+1000/3e5*(1+self.z)
+        elif prior[1] == 'normal' and prior[2] == 0:
+            prior[2] = self.z
+
+    def _setup_(self, wv= None, expand = False):
+
+        self._fill_redshift_prior('z')
+        if 'zBLR' in self.priors.keys():
+            self._fill_redshift_prior('zBLR')
        
         self.fluxs[np.isnan(self.fluxs)] = 0
         self.flux = self.fluxs.data[np.invert(self.fluxs.mask)]
@@ -257,7 +261,7 @@ class Fitting:
         self.reduced_chi2 = self.chi2 / (n_data - n_params)
         
     def _logprior_test(self):
-        if (self.log_prior_fce(self.pos_l, self.pr_code)==-np.inf) | (self.log_prior_fce(self.pos_l, self.pr_code)== np.nan):
+        if not np.isfinite(self.log_prior_fce(self.pos_l, self.pr_code)):
             print(logprior_general_test(self.pos_l, self.pr_code,self.labels))
                 
             raise Exception('Logprior function returned nan or -inf on initial conditions. You should double check that your priors\
@@ -547,7 +551,7 @@ class Fitting:
         znew = self.wave_zoom[peak_loc]/0.656452-1
         peak_hal = np.ma.max(self.flux_zoom)
         if peak_hal<0:
-            peak_hal==3e-3
+            peak_hal=3e-3
         
     # =============================================================================
     #   Setting up fitting  
@@ -583,9 +587,27 @@ class Fitting:
             
             
             self.res = {'name': 'Halpha_OIII_outflow'}
-                
+
+        elif self.model in ('BLR', 'BLR_simple'):
+            cont_init = abs(np.median(self.flux[self.fit_loc]))
+            narrow = [self.z, cont_init, -0.1, peak_hal*0.7, peak_hal*0.3, peak_OIII*0.8,
+                      peak_hal*0.2, peak_hal*0.2, peak_hal*0.2, self.priors['Nar_fwhm'][0]]
+            outflow = [self.priors['outflow_fwhm'][0], self.priors['outflow_vel'][0],
+                       peak_hal*0.3, peak_hal*0.3, peak_OIII*0.2, peak_hal*0.05]
+            blr = [self.priors['BLR_fwhm'][0], self.priors['zBLR'][0], peak_hal*0.3, peak_hal*0.1]
+            if self.model == 'BLR':
+                self.fitted_model = HO_models.Halpha_OIII_BLR
+                self.pos_l = np.array(narrow + outflow + blr)
+                self.res = {'name': 'Halpha_OIII_BLR'}
+            else:
+                self.fitted_model = HO_models.Halpha_OIII_BLR_simple
+                self.pos_l = np.array(narrow + blr)
+                self.res = {'name': 'Halpha_OIII_BLR_simple'}
+            self.labels = list(self.fitted_model.labels)
+
         else:
-            raise Exception('self.model variable not understood. Available self.model keywords: outflow, gal')
+            raise Exception('self.model variable not understood. Available self.model keywords: '
+                            'gal, outflow, BLR, BLR_simple')
         
         self.flux_fitloc = self.flux[self.fit_loc]
         self.wave_fitloc = self.wave[self.fit_loc]
@@ -604,6 +626,34 @@ class Fitting:
 
         self._post_process()
         
+    OPTICAL_PRIORS = {'Hgamma_peak': [0, 'loguniform', -3, 1],
+                      'Hdelta_peak': [0, 'loguniform', -3, 1],
+                      'NeIII_peak': [0, 'loguniform', -3, 1],
+                      'OII_peak': [0, 'loguniform', -3, 1],
+                      'OII_rat': [1, 'uniform', 0.2, 1.6],
+                      'OIIIaur_peak': [0, 'loguniform', -3, 1],
+                      'HeI_peak': [0, 'loguniform', -3, 1],
+                      'HeII_peak': [0, 'loguniform', -3, 1]}
+
+    def fitting_optical(self, model='gal', nwalkers=64):
+        """ Fit the full rest-frame optical spectrum (Full_optical models).
+
+        Parameters
+        ----------
+        model : str
+            'gal' (Full_optical) or 'outflow' (Full_optical_outflow). Parameter names are in
+            ``Full_optical.labels`` / ``Full_optical_outflow.labels``; lines without a user
+            prior get the defaults in ``Fitting.OPTICAL_PRIORS``.
+        """
+        models = {'gal': FO_models.Full_optical, 'outflow': FO_models.Full_optical_outflow}
+        if model not in models:
+            raise ValueError(f'model {model!r} not understood. Available: {list(models)}')
+        for name, prior in self.OPTICAL_PRIORS.items():
+            self.priors.setdefault(name, list(prior))
+        self.model = model
+        fitted_model = models[model]
+        self.fitting_general(fitted_model, list(fitted_model.labels), nwalkers=nwalkers)
+
     def fitting_general(self, fitted_model, labels, logprior=None, nwalkers=64, skip_check=False, zscale=0.001, odd=False):
         """ Fitting any general function that you pass. You need to put in fitted_model, labels and
         you can pass logprior function or number of walkers.  
@@ -665,10 +715,12 @@ class Fitting:
         else:
             raise ValueError('Sampler value not understood. Should be emcee or leastsq')
 
+        # Evaluate on the full wavelength grid (self.waves), like the line-specific fits, so
+        # yeval lines up with self.fluxs and with the cube even when pixels are masked.
         try:
-            self.yeval = self.fitted_model(self.wave, *self.props['popt'])
+            self.yeval = self.fitted_model(self.waves, *self.props['popt'])
         except:
-            self.yeval = np.zeros_like(self.wave)
+            self.yeval = np.zeros_like(self.waves)
 
         try:
             self.yeval_fitloc = self.fitted_model(self.wave_fitloc, *self.props['popt'])

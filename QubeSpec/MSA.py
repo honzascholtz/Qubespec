@@ -7,6 +7,7 @@ Created on Tue Apr  4 14:16:53 2023
 """
 
 #importing modules
+import copy
 import numpy as np
 import matplotlib.pyplot as plt; plt.ioff()
 
@@ -209,6 +210,7 @@ class R1000:
                                                    'SIIr_peak':[0,'loguniform',-5,1.7],\
                                                    'SIIb_peak':[0,'loguniform',-5,1.7],\
                                                    'NII_peak':[0,'loguniform',-5,1.7]}):
+        priors = copy.deepcopy(priors)  # do not write into the mutable default
         if self.Hal_band != None:  
             dvstd = 300/3e5*(1+self.z)
             if priors['z'][2] ==0:
@@ -243,6 +245,7 @@ class R1000:
                                                           'Hbeta_fwhm':[200,'uniform',120,900],\
                                                           'Hbeta_vel':[10,'normal', 0,10]}):
 
+        priors = copy.deepcopy(priors)  # do not write into the mutable default
         if self.O3_band != None:  
             dvstd = 300/3e5*(1+self.z)
             if priors['z'][2] ==0:
@@ -354,6 +357,7 @@ class R100:
                                                    'SIIb_peak':[0,'loguniform',-3,1],\
                                                    'NII_peak':[0,'loguniform',-3,1]}):
          
+        priors = copy.deepcopy(priors)  # do not write into the mutable default
         z_std = 200/3e5*(1+self.z)
         zlim = 600/3e5*(1+self.z)
         priors['z'] = [self.z, 'normal_hat', self.z, z_std, self.z-zlim, self.z+zlim]
@@ -363,12 +367,12 @@ class R100:
         self.Hal_fits.fitting_Halpha(model='gal')
         
         f,ax = plt.subplots(1)
-        emplot.plotting_Halpha(self.obs_wave, self.flux, ax, self.Hal_fits.props, self.Hal_fits.fitted_model)
+        emplot.plotting_Halpha(self.Hal_fits, ax)
         
         
         
-        self.Halpha_flux = sp.flux_calc_mcmc(self.Hal_fits.props, self.Hal_fits.chains, 'Han', norm=1e-15)
-        self.N2_flux = sp.flux_calc_mcmc(self.Hal_fits.props, self.Hal_fits.chains, 'NIIt', norm=1e-15)
+        self.Halpha_flux = sp.flux_calc_mcmc(self.Hal_fits, 'Han', norm=1e-15)
+        self.N2_flux = sp.flux_calc_mcmc(self.Hal_fits, 'NIIt', norm=1e-15)
         
     def Fitting_O3(self, N=10000, progress=True, priors= {'z':[0, 'normal', 0,0.003],\
                                                           'cont':[0,'loguniform',-3,1],\
@@ -383,6 +387,7 @@ class R100:
                                                           'Hbeta_vel':[10,'normal', 0,10]}):
         
         
+        priors = copy.deepcopy(priors)  # do not write into the mutable default
         priors['z'] = [self.z, 'uniform', self.z-0.01, self.z+0.01]
         self.O3_fits = emfit.Fitting(self.obs_wave, self.flux, self.error, self.z, N=N, progress=progress, priors=priors)
         
@@ -391,10 +396,10 @@ class R100:
         f,ax = plt.subplots(1)
         #ax.plot(self.O3_obs_wave, self.O3_flux)
         #ax.plot(self.O3_obs_wave, O3_fits.fitted_model(self.O3_obs_wave, *O3_fits.props['popt']), 'r--')
-        emplot.plotting_OIII(self.obs_wave, self.flux, ax, self.O3_fits.props, self.O3_fits.fitted_model)
+        emplot.plotting_OIII(self.O3_fits, ax)
         
-        self.O3_flux = sp.flux_calc_mcmc(self.O3_fits.props, self.O3_fits.chains, 'OIIIt', norm=1e-15)
-        self.Hbeta_flux = sp.flux_calc_mcmc(self.O3_fits.props, self.O3_fits.chains, 'Hbeta', norm=1e-15)
+        self.O3_flux = sp.flux_calc_mcmc(self.O3_fits, 'OIIIt', norm=1e-15)
+        self.Hbeta_flux = sp.flux_calc_mcmc(self.O3_fits, 'Hbeta', norm=1e-15)
 
     def cal_1500_mag(self, z, lmin=1475, lmax=1525):
         """

@@ -67,8 +67,7 @@ def source_detection(flux, error, obs_wave, wave_range=(-np.inf, np.inf),
     image = np.nanmedian(np.where(mask3d, np.nan, spec_norm), axis=0)
 
     # This is onyl a rough background for object detection, not the final background.
-    mask2d = flux==np.nan
-    mask2d = mask2d[100,:,:]
+    mask2d = ~np.isfinite(image)
     rough_background = sep.Background(image, mask=mask2d)
     rough_background = rough_background.back()
     image -= rough_background

@@ -21,6 +21,53 @@ from .. import Utils as sp
 import time
 
 
+def _spaxel_path(Cube, kind, add=''):
+    """Path of a spaxel-fitting pickle: kind is e.g. 'Unwrapped_cube' or 'spaxel_fit_raw_OIII'."""
+    return Cube.savepath+Cube.ID+'_'+Cube.band+'_'+kind+add+'.txt'
+
+
+def _is_fit(obj):
+    return isinstance(obj, Fitting)
+
+
+def _refit_spaxels(fitter, Cube, to_fit, results_path, unwrapped_add='', save_path=None):
+    """Refit the spaxels in ``to_fit`` (a list of ``[x, y]`` = ``[column, row]`` pairs).
+
+    The spectrum is taken from the unwrapped cube (failed fits keep no data), the new
+    result replaces the old row of ``results_path`` (or is appended if the spaxel was
+    missing) and the results are written to ``save_path`` (default: ``results_path``).
+    """
+    start_time = time.time()
+    with open(results_path, "rb") as fp:
+        cube_res = pickle.load(fp)
+    with open(_spaxel_path(Cube, 'Unwrapped_cube', unwrapped_add), "rb") as fp:
+        unwrapped = {(entry[0], entry[1]): entry for entry in pickle.load(fp)}
+    rows = {(row[0], row[1]): k for k, row in enumerate(cube_res)}
+
+    for x, y in to_fit:
+        print('Refitting spaxel x={}, y={}'.format(x, y))
+        if (y, x) not in unwrapped:
+            print('Spaxel x={}, y={} is not in the unwrapped cube - skipping'.format(x, y))
+            continue
+        new = fitter.fit_spaxel(unwrapped[(y, x)], progress=True)
+        if (y, x) in rows:
+            cube_res[rows[(y, x)]] = new
+        else:
+            rows[(y, x)] = len(cube_res)
+            cube_res.append(new)
+
+        fit = new[2]
+        if _is_fit(fit):
+            f, ax = plt.subplots(1, figsize=(10, 5))
+            ax.plot(fit.waves, fit.fluxs, drawstyle='steps-mid')
+            ax.plot(fit.waves, fit.yeval, 'r--')
+            ax.text(fit.waves[10], 0.9*max(fit.yeval), 'x='+str(x)+', y='+str(y))
+
+    with open(save_path or results_path, "wb") as fp:
+        pickle.dump(cube_res, fp)
+    print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
+
+
 class Halpha_OIII:
     def Spaxel_fitting_batch(self, Cube,add='',Ncores=(mp.cpu_count() - 2),skip_batches=0,chunk_size = 500, sampler='emcee',models='Single',priors= {'z':[0, 'normal', 0,0.003],\
                                                                                         'cont':[0,'loguniform',-4,1],\
@@ -306,42 +353,12 @@ class Halpha_OIII:
                                                                                         'SIIr_peak':[0,'loguniform', -3,1],\
                                                                                         'SIIb_peak':[0,'loguniform', -3,1],\
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
-        import pickle
+        """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
         self.models = models
         self.priors = priors
-        start_time = time.time()
-        self.sampler=sampler
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_Halpha_OIII'+add+'.txt', "rb") as fp:
-            Cube_res= pickle.load(fp)
-            
-        print('import of the unwrap cube - done')
-        yss = [res[0] for res in Cube_res]
-        xss = [res[1] for res in Cube_res]   
-        for j, to_fit_sig in enumerate(to_fit):
-            print(to_fit_sig)
-            use = np.where((np.array(xss)==to_fit_sig[0])& (np.array(yss)==to_fit_sig[1]))[0]
-            if len(use)>0:
-                use=use[0]
-                if len(Cube_res[use])==3:
-                    y,x, res = Cube_res[use]
-                if len(Cube_res[use])==4:
-                    y,x, res,res2 = Cube_res[use]
-                
-                lst = [y,x, res.fluxs, res.error, res.wave, Cube.z]
-                
-                Cube_res[use] = self.fit_spaxel(lst, progress=True)
-                Fits_sig = Cube_res[use][2]
-                f,ax = plt.subplots(1, figsize=(10,5))
-                ax.plot(Fits_sig.wave, Fits_sig.flux, drawstyle='steps-mid')
-                ax.plot(Fits_sig.wave, Fits_sig.yeval, 'r--')
-
-                ax.text(Fits_sig.wave[10], 0.9*max(Fits_sig.yeval), 'x='+str(x)+', y='+str(y) )
-       
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_Halpha_OIII'+add+'.txt', "wb") as fp:
-            pickle.dump( Cube_res,fp)  
-        
-        print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
-
+        self.sampler = sampler
+        path = _spaxel_path(Cube, 'spaxel_fit_raw_Halpha_OIII', add)
+        _refit_spaxels(self, Cube, to_fit, path, unwrapped_add=add)
 
 class OIII:
     def __init__(self):
@@ -419,7 +436,7 @@ class OIII:
         if self.models=='Single':
             try:
                 Fits_sig = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_sig.fitting_OIII(model='gal' )
+                Fits_sig.fitting_OIII(model='gal', Fe_template=self.template)
                 Fits_sig.fitted_model = 0
                 
                 cube_res  = [i,j, Fits_sig]
@@ -430,7 +447,7 @@ class OIII:
         elif self.models=='BLR':
             try:
                 Fits_sig = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_sig.fitting_OIII(model='BLR' )
+                Fits_sig.fitting_OIII(model='BLR_outflow', Fe_template=self.template)
                 Fits_sig.fitted_model = 0
                 
                 cube_res  = [i,j, Fits_sig]
@@ -442,7 +459,7 @@ class OIII:
         elif self.models=='BLR_simple':
             try:
                 Fits_sig = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_sig.fitting_OIII(model='BLR_simple' )
+                Fits_sig.fitting_OIII(model='BLR_simple', Fe_template=self.template)
                 Fits_sig.fitted_model = 0
                 
                 cube_res  = [i,j, Fits_sig]
@@ -454,11 +471,11 @@ class OIII:
         elif self.models=='outflow_both':
             try:
                 Fits_sig = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_sig.fitting_OIII(model='gal' )
+                Fits_sig.fitting_OIII(model='gal', Fe_template=self.template)
                 Fits_sig.fitted_model = 0
                 
                 Fits_out = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_out.fitting_OIII(model='outflow' )
+                Fits_out.fitting_OIII(model='outflow', Fe_template=self.template)
                 Fits_out.fitted_model = 0
                 
                 cube_res  = [i,j,Fits_sig, Fits_out ]
@@ -470,11 +487,11 @@ class OIII:
         elif self.models=='BLR_both':
             try:
                 Fits_sig = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_sig.fitting_OIII(model='BLR_simple' )
+                Fits_sig.fitting_OIII(model='BLR_simple', Fe_template=self.template)
                 Fits_sig.fitted_model = 0
                 
                 Fits_out = Fitting(wave, flx_spax_m, error, z,N=10000,progress=progress, priors=self.priors, sampler=self.sampler)
-                Fits_out.fitting_OIII(model='BLR' )
+                Fits_out.fitting_OIII(model='BLR_outflow', Fe_template=self.template)
                 Fits_out.fitted_model = 0
                 
                 cube_res  = [i,j,Fits_sig, Fits_out ]
@@ -485,7 +502,7 @@ class OIII:
                 
         return cube_res
 
-    def Spaxel_toptup(self, Cube, to_fit ,add='', sampler='emcee', Ncores=(mp.cpu_count() - 2),models='Single',priors= {'z':[0, 'normal', 0,0.003],\
+    def Spaxel_toptup(self, Cube, to_fit ,add='', template=0, sampler='emcee', Ncores=(mp.cpu_count() - 2),models='Single',priors= {'z':[0, 'normal', 0,0.003],\
                                                                                        'cont':[0,'loguniform',-4,1],\
                                                                                        'cont_grad':[0,'normal',0,0.3], \
                                                                                        'Hal_peak':[0,'loguniform',-4,1],\
@@ -507,58 +524,19 @@ class OIII:
                                                                                         'SIIr_peak':[0,'loguniform', -3,1],\
                                                                                         'SIIb_peak':[0,'loguniform', -3,1],\
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
-        import pickle
-        start_time = time.time()
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw'+add+'.txt', "rb") as fp:
-            Cube_res= pickle.load(fp)
-            
-        print('import of the unwrap cube - done')
-        
-        for j, to_fit_sig in enumerate(to_fit):
-            print(to_fit_sig)
-            for i, row in enumerate(Cube_res):
-                if len(row)==3:
-                    y,x, res = row
-                if len(row)==4:
-                    y,x, res,res2 = row
-                if to_fit_sig[0]==x and to_fit_sig[1]==y:
-                    lst = [x,y, res.fluxs, res.error, res.wave, Cube.z]
+        """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
+        self.models = models
+        self.priors = priors
+        self.sampler = sampler
+        self.template = template
+        path = _spaxel_path(Cube, 'spaxel_fit_raw_OIII', add)
+        _refit_spaxels(self, Cube, to_fit, path, unwrapped_add=add)
 
-                    Cube_res[i] = self.fit_spaxel(lst, progress=True)
-
-                    Fits_sig = Cube_res[i][2]
-                    f,ax = plt.subplots(1, figsize=(10,5))
-                    ax.plot(Fits_sig.wave, Fits_sig.flux, drawstyle='steps-mid')
-                    ax.plot(Fits_sig.wave, Fits_sig.yeval, 'r--')
-
-                    ax.text(Fits_sig.wave[10], 0.9*max(Fits_sig.yeval), 'x='+str(x)+', y='+str(y) )
-
-                    break
-        
-                
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_general'+add+'.txt', "wb") as fp:
-            pickle.dump( Cube_res,fp)  
-        
-        print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
-  
 class Halpha:
     def __init__(self):
         self.status = 'ok'
 
-    def Spaxel_fitting(self, Cube,models='Single',sampler='emcee', add='',Ncores=(mp.cpu_count() - 1),priors={'cont':[0,-4,1],\
-                                                        'cont_grad':[0,-0.01,0.01], \
-                                                        'Hal_peak':[0,-4,1],\
-                                                        'BLR_peak':[0,-4,1],\
-                                                        'NII_peak':[0,-4,1],\
-                                                        'Nar_fwhm':[300,100,900],\
-                                                        'BLR_fwhm':[4000,2000,9000],\
-                                                        'zBLR':[-200,-900,600],\
-                                                        'SIIr_peak':[0,-4,1],\
-                                                        'SIIb_peak':[0,-4,1],\
-                                                        'Hal_out_peak':[0,-4,1],\
-                                                        'NII_out_peak':[0,-4,1],\
-                                                        'outflow_fwhm':[600,300,1500],\
-                                                        'outflow_vel':[-50, -300,300]}, **kwargs):
+    def Spaxel_fitting(self, Cube,models='Single',sampler='emcee', add='',Ncores=(mp.cpu_count() - 1),priors=None, **kwargs):
         
         """ Function to use to fit Spaxels. 
 
@@ -588,7 +566,7 @@ class Halpha:
 
         print('import of the unwrap cube - done')
 
-        self.priors = priors
+        self.priors = {} if priors is None else priors  # None: Fitting's default priors
         self.models = models
         self.sampler = sampler
 
@@ -609,20 +587,7 @@ class Halpha:
 
         print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
 
-    def Spaxel_fitting_big(self, Cube,models='Single', sampler='emcee', add='',Ncores=(mp.cpu_count() - 1),priors={'cont':[0,-4,1],\
-                                                        'cont_grad':[0,-0.01,0.01], \
-                                                        'Hal_peak':[0,-4,1],\
-                                                        'BLR_peak':[0,-4,1],\
-                                                        'NII_peak':[0,-4,1],\
-                                                        'Nar_fwhm':[300,100,900],\
-                                                        'BLR_fwhm':[4000,2000,9000],\
-                                                        'zBLR':[-200,-900,600],\
-                                                        'SIIr_peak':[0,-4,1],\
-                                                        'SIIb_peak':[0,-4,1],\
-                                                        'Hal_out_peak':[0,-4,1],\
-                                                        'NII_out_peak':[0,-4,1],\
-                                                        'outflow_fwhm':[600,300,1500],\
-                                                        'outflow_vel':[-50, -300,300]}, **kwargs):
+    def Spaxel_fitting_big(self, Cube,models='Single', sampler='emcee', add='',Ncores=(mp.cpu_count() - 1),priors=None, **kwargs):
         
         """ Function to use to fit Spaxels. 
 
@@ -652,7 +617,7 @@ class Halpha:
 
         print('import of the unwrap cube - done')
 
-        self.priors = priors
+        self.priors = {} if priors is None else priors  # None: Fitting's default priors
         self.models = models
         self.sampler = sampler
 
@@ -776,41 +741,12 @@ class Halpha:
                                                                                         'SIIr_peak':[0,'loguniform', -3,1],\
                                                                                         'SIIb_peak':[0,'loguniform', -3,1],\
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
-        import pickle
-        start_time = time.time()
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw'+add+'.txt', "rb") as fp:
-            Cube_res= pickle.load(fp)
-        self.sampler= sampler
-            
-        print('import of the unwrap cube - done')
-        
-        for j, to_fit_sig in enumerate(to_fit):
-            print(to_fit_sig)
-            for i, row in enumerate(Cube_res):
-                if len(row)==3:
-                    y,x, res = row
-                if len(row)==4:
-                    y,x, res,res2 = row
-                if to_fit_sig[0]==x and to_fit_sig[1]==y:
-                    lst = [y,x, res.fluxs, res.error, res.wave, Cube.z]
-
-                    Cube_res[i] = self.fit_spaxel(lst, progress=True)
-
-                    Fits_sig = Cube_res[i][2]
-                    f,ax = plt.subplots(1, figsize=(10,5))
-                    ax.plot(Fits_sig.wave, Fits_sig.flux, drawstyle='steps-mid')
-                    ax.plot(Fits_sig.wave, Fits_sig.yeval, 'r--')
-
-                    ax.text(Fits_sig.wave[10], 0.9*max(Fits_sig.yeval), 'x='+str(x)+', y='+str(y) )
-
-                    break
-        
-                
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_general'+add+'.txt', "wb") as fp:
-            pickle.dump( Cube_res,fp)  
-        
-        print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
-       
+        """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
+        self.models = models
+        self.priors = {} if priors is None else priors
+        self.sampler = sampler
+        path = _spaxel_path(Cube, 'spaxel_fit_raw_Halpha', add)
+        _refit_spaxels(self, Cube, to_fit, path, unwrapped_add=add)
 
 class general:
     def __init__(self):
@@ -874,8 +810,8 @@ class general:
                 '\u001b[5;33mDebug mode - no multiprocessing!\033[0;0m',
                 UserWarning)
             cube_res = list(progress(
-                self.fit_spaxel, Unwrapped_cube),
-                    total=len(Unwrapped_cube))
+                map(self.fit_spaxel, Unwrapped_cube),
+                total=len(Unwrapped_cube)))
         else:
             with Pool(Ncores) as pool:
                 cube_res = list(progress(
@@ -889,46 +825,23 @@ class general:
         print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
 
 
-    def Spaxel_topup(self, Cube, to_fit ,fitted_model, labels, priors, logprior, nwalkers=64,use=np.array([]), N=10000, add='',add_save='',Ncores=(mp.cpu_count() - 2), **kwargs):
-        import pickle
-        start_time = time.time()
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_general'+add+'.txt', "rb") as fp:
-            Cube_res= pickle.load(fp)
-            
-        print('import of the unwrap cube - done')
-        
-        self.priors= priors
+    def Spaxel_topup(self, Cube, to_fit ,fitted_model, labels, priors, logprior, sampler='emcee', nwalkers=64,use=np.array([]), N=10000, add='',add_save='',Ncores=(mp.cpu_count() - 2), **kwargs):
+        """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting.
+
+        Reads ``..._spaxel_fit_raw_general<add>.txt`` and writes ``..._spaxel_fit_raw_general<add><add_save>.txt``.
+        """
+        self.priors = priors
         self.fitted_model = fitted_model
         self.labels = labels
         self.logprior = logprior
         self.nwalkers = nwalkers
         self.use = use
-        self.N = N     
+        self.N = N
+        self.sampler = sampler
+        path = _spaxel_path(Cube, 'spaxel_fit_raw_general', add)
+        _refit_spaxels(self, Cube, to_fit, path, unwrapped_add=add,
+                       save_path=_spaxel_path(Cube, 'spaxel_fit_raw_general', add+add_save))
 
-        yss = [res[0] for res in Cube_res]
-        xss = [res[1] for res in Cube_res]   
-        for j, to_fit_sig in enumerate(to_fit):
-            print(to_fit_sig)
-            use = np.where((np.array(xss)==to_fit_sig[0])& (np.array(yss)==to_fit_sig[1]))[0]
-            if len(use)>0:
-                use=use[0]
-                if len(Cube_res[use])==3:
-                    y,x, res = Cube_res[use]
-                lst = [y,x, res.fluxs, res.error, res.wave, Cube.z]
-                
-                Cube_res[use] = self.fit_spaxel(lst, progress=True)
-                Fits_sig = Cube_res[use][2]
-                f,ax = plt.subplots(1, figsize=(10,5))
-                ax.plot(Fits_sig.wave, Fits_sig.flux, drawstyle='steps-mid')
-                ax.plot(Fits_sig.wave, Fits_sig.yeval, 'r--')
-
-                ax.text(Fits_sig.wave[10], 0.9*max(Fits_sig.yeval), 'x='+str(x)+', y='+str(y) )
-                
-        with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_general'+add+add_save+'.txt', "wb") as fp:
-            pickle.dump( Cube_res,fp)  
-        
-        print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
-    
     def fit_spaxel(self, lst, progress=False):
 
         i,j,flx_spax_m, error, wave, z = lst
@@ -946,7 +859,7 @@ class general:
             cube_res  = [i,j,Fits_sig ]
         except Exception as _exc_:
             print(_exc_)
-            cube_res = [i,j, {'Failed fit':0}, {'Failed fit':0}]
+            cube_res = [i,j, {'Failed fit':0}]
             print('Failed fit')
         
         return cube_res

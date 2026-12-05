@@ -23,6 +23,43 @@ Balmer_lines['H10'] = [3970.075e-10, 0.0533]
 
 
 
+@jit(nopython=True, cache=True)
+def _ccm_fa(x):
+    if x < 5.9:
+        return 0.
+    return -0.04473 * (x - 5.9)**2 - 0.009779 * (x - 5.9)**3
+
+
+@jit(nopython=True, cache=True)
+def _ccm_fb(x):
+    if x < 5.9:
+        return 0.
+    return 0.2130 * (x - 5.9)**2 + 0.1207 * (x - 5.9)**3
+
+
+@jit(nopython=True, cache=True)
+def _cardelli1989(wav, R_v):
+    xc = (1./wav) * 1.0e-6
+    if 0.3 <= xc <= 1.1:
+        a = 0.574 * (xc**1.61)
+        b = -0.527 * (xc**1.61)
+    elif 1.1 < xc <= 3.3:
+        y = xc - 1.82
+        a = (1 + 0.17699*y - 0.50447*y**2 - 0.02427*y**3 + 0.72085*y**4 + 0.01979*y**5
+             - 0.77530*y**6 + 0.32999*y**7)
+        b = (1.41338*y + 2.28305*y**2 + 1.07233*y**3 - 5.38434*y**4 - 0.62251*y**5
+             + 5.30260*y**6 - 2.09002*y**7)
+    elif 3.3 < xc <= 8.:
+        a = 1.752 - 0.316*xc - 0.104/((xc - 4.67)**2 + 0.341) + _ccm_fa(xc)
+        b = -3.090 + 1.825*xc + 1.206/((xc - 4.62)**2 + 0.263) + _ccm_fb(xc)
+    elif 8. < xc <= 10.:
+        a = -1.073 - 0.628*(xc-8) + 0.137*(xc-8)**2 - 0.070*(xc-8)**3
+        b = 13.670 + 4.257*(xc-8) - 0.420*(xc-8)**2 + 0.374*(xc-8)**3
+    else:
+        return np.nan
+    return a + b/R_v
+
+
 class Model:
     def __init__(self,kb1s, kb2s, Balmer_rats, ):
         self.kb1= kb1s
@@ -73,8 +110,10 @@ class Dust_cor:
                 curve_fce = self.smc
             elif curve=='calzetti2000':
                 curve_fce = self.calzetti2000
-            elif curve=='cardonelli1989':
+            elif curve in ('cardelli1989', 'cardonelli1989'):
                 curve_fce = self.cardelli1989
+            else:
+                raise ValueError(f'Unknown extinction curve {curve!r}: use smc, calzetti2000 or cardelli1989')
 
         Kb1=curve_fce(fb1_wave, R_v = self.R_v)
         Kb2=curve_fce(fb2_wave, R_v = self.R_v)
@@ -104,8 +143,10 @@ class Dust_cor:
                 self.curve_fce = self.smc
             elif curve=='calzetti2000':
                 self.curve_fce = self.calzetti2000
-            elif curve=='cardonelli1989':
+            elif curve in ('cardelli1989', 'cardonelli1989'):
                 self.curve_fce = self.cardelli1989
+            else:
+                raise ValueError(f'Unknown extinction curve {curve!r}: use smc, calzetti2000 or cardelli1989')
         else:
             self.curve_fce= curve_fce
         self.R_v = R_v
@@ -154,53 +195,22 @@ class Dust_cor:
             return 0
 
     @staticmethod
-    @jit(nopython=True, cache=True)
     def F_a(x):
-        if x < 5.9:
-            return 0.
-        elif 5.9 < x <8.:
-            return -0.04473 * ( x - 5.9)**2 - 0.009779 * ( x- 5.9 )**3
+        """Far-UV curvature term of a(x) in Cardelli et al. (1989), x in 1/micron."""
+        return _ccm_fa(x)
 
     @staticmethod
-    @jit(nopython=True, cache=True)
     def F_b(x):
-        if x < 5.9:
-            return 0.
-        elif 5.9 < x <8.:
-            return 0.2130 * ( x - 5.9)**2 + 0.1207 * ( x- 5.9 )**3
+        """Far-UV curvature term of b(x) in Cardelli et al. (1989), x in 1/micron."""
+        return _ccm_fb(x)
 
     @staticmethod
-    @jit(nopython=True, cache=True)
     def cardelli1989(wav, R_v=None):
-        if R_v:
-            R_v = R_v
-        else: 
-            R_v = 3.1
-        xc=(1./wav) * 1.0e-6
-        #For a(x)
-        if 0.3 < xc < 1.1:
-            a=0.574 * (xc**1.61)
-        elif 1.1 < xc < 3.3:
-            a=(1 + 0.17699 * (xc-1.82) - 0.50447 * (xc-1.82)**2 - 0.02427 * (xc-1.82)**3 + 0.72085 * 
-            (xc-1.82)**4 + 0.01979 * (xc-1.82)**5 - 0.77530 * (xc-1.82)**6 + 0.32999 * (xc-1.82)**7)
-        elif 3.3 < xc < 8.:
-            a=1.752 - 0.316 * xc - 0.104/((xc - 4.67)**2 + 0.341) + self.F_a(xc)
-        elif 8.0 < xc <10.:
-            a=-1.073 -0.628*(xc-8) +0.137*(xc-8)**2 - 0.07*(xc-8)**3
+        """A(lambda)/A(V) from Cardelli, Clayton & Mathis (1989); ``wav`` in metres.
 
-        #For b(x)
-        if 0.3 < xc < 1.1:
-            b=-0.527 * (xc**1.61)
-        elif 1.1 < xc <3.3:
-            b=(1.41338*(xc-1.82) + 2.28305 * (xc-1.82)**2 + 1.07233 * (xc-1.82)**3 - 5.38434 * 
-                (xc-1.82)**4 - 0.62251 * (xc-1.82)**5 + 5.30260 * 
-                (xc-1.82)**6 - 2.09002*(xc-1.82)**7)
-        elif 3.3 < xc < 8.:
-            b=-3.090 + 1.825 * xc + 1.206/((xc - 4.62)**2 +0.263) + self.F_b(xc)
-        elif 8. < xc <10.:
-            b=13.67 + 4.257*(xc-8) -0.42*(xc-8)**2 +0.374*(xc-8)**3
-
-        return a + b/R_v
+        Valid for 0.3 <= x <= 10 1/micron (0.1-3.3 micron); NaN outside that range.
+        """
+        return _cardelli1989(wav, R_v if R_v else 3.1)
 
     @staticmethod
     @jit(nopython=True, cache=True)
@@ -212,7 +222,7 @@ class Dust_cor:
         xc = (1/wav)*10**-6
         D = xc**2/((xc**2 - 4.558**2)**2+xc**2*0.945**2)
         if xc < 5.9: F = 0
-        else: F = 0.5392*(xc-5.9)**2 + 0.05644*(xc-5.9)**2
+        else: F = 0.5392*(xc-5.9)**2 + 0.05644*(xc-5.9)**3
         b = -1.475 + 1.132*xc + 1.463*D + 0.294*F
         return 1 + b/R_v
 
