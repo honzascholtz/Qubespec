@@ -96,6 +96,8 @@ class Fitting:
     BLACKJAX_DEFAULTS = {'method': 'nuts', 'num_warmup': 1000, 'num_samples': 1000,
                          'num_chains': 4, 'seed': 0, 'init_jitter': 0.1}
     SAMPLERS = ('emcee', 'leastsq', 'blackjax')
+    # Defaults for objects loaded from older pickles that predate these attributes.
+    reduced_chi2 = None
 
     def __init__(self, wave=np.array([]), flux=np.array([]), error=np.array([]), z=1, N=5000,ncpu=1, progress=True,sampler='emcee', priors= {'z':[0, 'normal_hat', 0,0.003,0,0]}, blackjax=None):
         # Deep-copy the user's priors: _setup_ fills in the redshift entries in place, and
@@ -158,6 +160,8 @@ class Fitting:
         self.ncpu= ncpu # number of cpus to use in the fit 
         self.sampler = sampler
         self.blackjax_settings = {**self.BLACKJAX_DEFAULTS, **(blackjax or {})}
+        self.props = None  # set by the fit
+        self.chi2 = self.BIC = self.reduced_chi2 = None
 
         
 
@@ -474,6 +478,10 @@ class Fitting:
         self.fit_loc = np.where((self.wave>4700*(1+self.z)/1e4)&(self.wave<5100*(1+self.z)/1e4))[0]
         if expand_prism:
             self.fit_loc = np.where((self.wave>4600*(1+self.z)/1e4)&(self.wave<5600*(1+self.z)/1e4))[0]
+        # Fit (and compute chi2/BIC) only within the [OIII]+Hbeta window.
+        self.flux_fitloc = self.flux[self.fit_loc]
+        self.wave_fitloc = self.wave[self.fit_loc]
+        self.error_fitloc = self.error[self.fit_loc]
 
         sel=  np.where((self.wave<5025*(1+self.z)/1e4)& (self.wave>4980*(1+self.z)/1e4))[0]
         self.flux_zoom = self.flux[sel]
@@ -786,6 +794,7 @@ class Fitting:
         
         self.chi2 = np.nansum(((self.flux_fitloc-self.yeval_fitloc)/self.error_fitloc)**2)
         self.BIC = self.chi2+ len(self.props['popt'])*np.log(len(self.flux_fitloc))
+        self.reduced_chi2 = self.chi2 / (len(self.flux_fitloc) - len(self.props['popt']))
 
     def bic_calc(self, obs_wave):
         """ Calculate BIC for a given observed wavelength array
@@ -1129,7 +1138,7 @@ class Fitting:
     
     def __repr__(self) -> str:
         """String representation of Fitting object."""
-        if self.props is None:
+        if getattr(self, 'props', None) is None:
             status = "No fit performed"
         else:
             status = f"Fit complete: {self.props.get('name', 'Unknown')}"
@@ -1142,20 +1151,20 @@ class Fitting:
     
     def __str__(self) -> str:
         """Human-readable string representation."""
-        if self.props is None:
+        if getattr(self, 'props', None) is None:
             return "Fitting object (no fit performed yet)"
         return self.summary()
 
     def summary(self) -> str:
         """Generate summary of fit results."""
-        if self.props is None:
+        if getattr(self, 'props', None) is None:
             return "No fit results available"
         
         lines = [
             "=" * 60,
             f"Model: {self.props.get('name', 'Unknown')}",
             f"Chi-squared: {self.chi2:.2f}",
-            f"Reduced chi-squared: {self.reduced_chi2:.2f}",
+            f"Reduced chi-squared: {getattr(self, 'reduced_chi2', None) or float('nan'):.2f}",
             f"BIC: {self.BIC:.2f}",
             "=" * 60,
             "Parameters:",

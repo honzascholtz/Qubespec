@@ -93,6 +93,7 @@ def Shortcut(QubeSpec_setup):
 
     if QubeSpec_setup.get('BackgroundSubtraction', True):
         print('Performing background subtraction')
+        source_bkg = []  # no mask file: detect the source in line_map_wavelength
         if source_mask:=QubeSpec_setup.get('Source_mask', False): # If key is present, assume it's a file name
             assert type(source_mask)==str, f'QubeSpec_setup["Source_mask"] must be a string (if present). You gave {source_mask=}'
             assert os.path.isfile(source_mask), f'File QubeSpec_setup["Source_mask"]={source_mask=} not found'
@@ -434,10 +435,10 @@ class Cube:
             edges = edges[0,:,:]
             edges[:,:] = False
             try:
-                pixel_scale = 1./(self.header['CD2_2']*3600)
+                pixel_scale = 1./(abs(self.header['CD2_2'])*3600)
 
             except:
-                pixel_scale = 1./(self.header['CDELT2']*3600)
+                pixel_scale = 1./(abs(self.header['CDELT2'])*3600)
 
 
             if pixel_scale < 7:
@@ -479,7 +480,7 @@ class Cube:
             #plt.imshow(masked_im, origin='low')
 
             # Setting the
-            initial_guess = (data[loc[1][0], loc[0][0]],loc[1][0],loc[0][0],1,1,0,0)
+            initial_guess = (data[loc[0][0], loc[1][0]],loc[1][0],loc[0][0],1,1,0,0)  # amplitude at [y, x]
 
             print ('Initial guesses', initial_guess)
 
@@ -495,12 +496,12 @@ class Cube:
             except:
                 print('Failed fit to the continuum - switching to the center of the cube')
                 popt = np.zeros(7)
-                popt[1] = int(self.dim[0]/2); popt[2] = int(self.dim[1]/2)
+                popt[1] = int(self.dim[1]/2); popt[2] = int(self.dim[0]/2)  # x, y
 
             if (popt[1]<3) | (popt[2]<3):
                 print('Failed fit to the continuum - switching to the center of the cube')
                 popt = np.zeros(7)
-                popt[1] = int(self.dim[0]/2); popt[2] = int(self.dim[1]/2)
+                popt[1] = int(self.dim[1]/2); popt[2] = int(self.dim[0]/2)  # x, y
 
             self.center_data = popt
 
@@ -544,8 +545,8 @@ class Cube:
         mask_catch = self.flux.mask.copy()
         mask_catch[:,:,:] = True
         header  = self.header
-        #arc = np.round(1./(header['CD2_2']*3600))
-        arc = np.round(1./abs(header['CDELT2']*3600))
+        #arc = np.round(1./(abs(header['CD2_2'])*3600))
+        arc = np.round(1./(abs(header['CDELT2'])*3600))
         print('Pixel scale:', arc)
         print ('radius ', arc*rad)
 
@@ -789,10 +790,10 @@ class Cube:
         header  = self.header
 
         try:
-            Radius = np.round(1.2/(header['CD2_2']*3600))
+            Radius = np.round(1.2/(abs(header['CD2_2'])*3600))
 
         except:
-            Radius = np.round(1.2/(header['CDELT2']*3600))
+            Radius = np.round(1.2/(abs(header['CDELT2'])*3600))
 
 
         for ix in range(shapes[0]):
@@ -802,9 +803,9 @@ class Cube:
                     mask_collapse[:,ix,iy] = True
 
         try:
-            arc = (header['CD2_2']*3600)
+            arc = (abs(header['CD2_2'])*3600)
         except:
-            arc = (header['CDELT2']*3600)
+            arc = (abs(header['CDELT2'])*3600)
 
 
         if arc< 0.17:
@@ -1321,6 +1322,7 @@ class Cube:
             self.z = Fits_sig.props['popt'][0]
             
             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR = self.SNR_hal  # reported by Cube.report()
             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
@@ -1340,6 +1342,7 @@ class Cube:
             self.D1_fit_full = Fits_sig
 
             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR = self.SNR_hal  # reported by Cube.report()
             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
@@ -1359,6 +1362,7 @@ class Cube:
             self.D1_fit_full = Fits_sig
 
             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR = self.SNR_hal  # reported by Cube.report()
             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
@@ -1377,6 +1381,7 @@ class Cube:
             self.D1_fit_full = Fits_sig
 
             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR = self.SNR_hal  # reported by Cube.report()
             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
@@ -1395,6 +1400,7 @@ class Cube:
             self.z = Fits_sig.props['popt'][0]
             '''
             self.SNR_hal =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hn')
+            self.SNR = self.SNR_hal  # reported by Cube.report()
             self.SNR_sii =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'SII')
             self.SNR_OIII =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'OIII')
             self.SNR_hb =  sp.SNR_calc(wave, flux, error, self.D1_fit_results, 'Hb')
@@ -1911,8 +1917,8 @@ class Cube:
         results = self.D1_fit_results
         print('')
         print('Model: ', results['name'])
-        print('SNR of the line: ', self.SNR)
-        print('dBIC of ', self.dBIC)
+        print('SNR of the line: ', getattr(self, 'SNR', None))
+        print('dBIC of ', getattr(self, 'dBIC', None))
 
         for key in results.keys():
 
@@ -1959,10 +1965,10 @@ class Cube:
 #   Unwrapping the cube
 # =============================================================================
         try:
-            arc = (self.header['CD2_2']*3600)
+            arc = (abs(self.header['CD2_2'])*3600)
 
         except:
-            arc = (self.header['CDELT2']*3600)
+            arc = (abs(self.header['CDELT2'])*3600)
 
         if instrument=='NIRSPEC':
             upper_lim = 0
@@ -1987,9 +1993,12 @@ class Cube:
         except:
             print('Circular mask')
 
-        Spax_mask = np.logical_or(np.invert(Spax_mask),mask)
-        if self.instrument=='NIRSPEC_IFU':
+        if self.instrument in ('NIRSPEC_IFU', 'FLAMES_ARGUS', 'MIRI'):
+            # mask_JWST-style masks: only the aperture/manual mask selects spaxels.
             Spax_mask = mask.copy()
+        else:
+            # KMOS/Sinfoni: Sky_stack_mask from stack_sky is True on the object.
+            Spax_mask = np.logical_or(np.invert(Spax_mask),mask)
         import os
         try:
             os.mkdir(self.savepath+'PRISM_spaxel/prism_clear')
@@ -2037,7 +2046,9 @@ class Cube:
             radius of the circular aperture to select spaxel to fit (only used if mask_manual is not supplied)
 
         mask_manual: 2d - array
-            2D array - with True value for spaxel you want ot fit. Ideal to select with QFitsView and load with QubeSpec.sp.Qfitsview_mask function
+            2D mask with True/1 for spaxels to EXCLUDE and False/0 for spaxels to fit (the
+            convention of numpy masked arrays). This is what QubeSpec.Utils.QFitsview_mask
+            returns for a QFitsView selection (0 on the selected spaxels).
 
         sp_binning : str
             spatial binning - 'Single' - no binning, 'Nearest' - bins within 0.1 arcsec radius
@@ -2076,10 +2087,10 @@ class Cube:
 #   Unwrapping the cube
 # =============================================================================
         try:
-            arc = (self.header['CD2_2']*3600)
+            arc = (abs(self.header['CD2_2'])*3600)
 
         except:
-            arc = (self.header['CDELT2']*3600)
+            arc = (abs(self.header['CDELT2'])*3600)
 
         upper_lim = 0
         step = binning_pix
@@ -2098,9 +2109,12 @@ class Cube:
         except:
             print('Circular mask')
 
-        Spax_mask = np.logical_or(np.invert(Spax_mask),mask)
-        if self.instrument=='NIRSPEC_IFU':
+        if self.instrument in ('NIRSPEC_IFU', 'FLAMES_ARGUS', 'MIRI'):
+            # mask_JWST-style masks: only the aperture/manual mask selects spaxels.
             Spax_mask = mask.copy()
+        else:
+            # KMOS/Sinfoni: Sky_stack_mask from stack_sky is True on the object.
+            Spax_mask = np.logical_or(np.invert(Spax_mask),mask)
 
         plt.figure()
         plt.imshow(np.ma.array(data=self.Median_stack_white, mask=Spax_mask), origin='lower')
@@ -2179,11 +2193,11 @@ class Cube:
         mask_catch = self.flux.mask.copy()
         mask_catch[:,:,:] = True
         header  = self.header
-        #arc = np.round(1./(header['CD2_2']*3600))
+        #arc = np.round(1./(abs(header['CD2_2'])*3600))
         try:
-            arc = np.round(1./(header['CD2_2']*3600))
+            arc = np.round(1./(abs(header['CD2_2'])*3600))
         except KeyError:
-            arc = np.round(1./(header['CDELT2']*3600))
+            arc = np.round(1./(abs(header['CDELT2'])*3600))
         
         
         if len(manual_mask)==0:
@@ -2247,7 +2261,39 @@ class Cube:
 
         return D1_spectrum, D1_spectrum_er, mask_catch
 
+    def pixel_scale(self):
+        """Spaxel size in arcsec, from the header (CD2_2 or CDELT2)."""
+        for key in ('CD2_2', 'CDELT2'):
+            if key in self.header:
+                return abs(self.header[key])*3600
+        raise KeyError('No CD2_2 or CDELT2 in the cube header: cannot get the pixel scale')
+
+    @staticmethod
+    def psf_matching_sigma(psf_fce, wave, wv_ref, pixel_scale):
+        """Gaussian kernel sigma (in spaxels) that degrades the PSF at ``wave`` to ``wv_ref``.
+
+        ``psf_fce(wave)`` must return the PSF FWHM in arcsec (one value per axis), as
+        :func:`QubeSpec.Utils.NIRSpec_IFU_PSF` does.
+        """
+        fwhm_kernel = np.sqrt(np.asarray(psf_fce(wv_ref))**2 - np.asarray(psf_fce(wave))**2)
+        return fwhm_kernel/(2*np.sqrt(2*np.log(2)))/pixel_scale
+
     def PSF_matching(self, PSF_match=True, psf_fce=sp.NIRSpec_IFU_PSF, wv_ref=0, theta=None):
+        """Convolve every channel bluer than ``wv_ref`` to the PSF at ``wv_ref``.
+
+        Parameters
+        ----------
+        psf_fce : callable
+            ``psf_fce(wave)`` returns the PSF FWHM in arcsec along the two axes at ``wave``
+            (microns). Default: the NIRSpec IFU PSF of D'Eugenio et al. (2023).
+        wv_ref : float
+            Reference wavelength in microns (default: the reddest channel).
+        theta : float
+            Position angle of the PSF in degrees (default: ``PA_V3 - 138``).
+
+        The kernel is a 2D Gaussian with FWHM sqrt(FWHM_ref^2 - FWHM_wave^2) and the
+        spaxel size from the header. The matched cube is saved as ``*psf_matched.fits``.
+        """
         from astropy.convolution import convolve_fft  
         from astropy.convolution import Gaussian2DKernel
         if PSF_match:
@@ -2257,12 +2303,13 @@ class Cube:
             if theta is None:
                 theta = self.header['PA_V3']-138
             theta = np.deg2rad(theta)  # astropy kernels take the angle in radians
+            pix_scale = self.pixel_scale()
             psf_matched = self.flux.copy()
             error_matched = self.error_cube.copy()
             for its in tqdm.tqdm(enumerate(self.obs_wave[ self.obs_wave<wv_ref])):
                 i, wave = its
                 
-                sigma = np.sqrt(psf_fce(wv_ref)**2 - psf_fce(wave)**2)/0.05
+                sigma = self.psf_matching_sigma(psf_fce, wave, wv_ref, pix_scale)
                 if wave<wv_ref:
                     kernel = Gaussian2DKernel( sigma[0],sigma[1], theta=theta)
 

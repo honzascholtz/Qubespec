@@ -1,3 +1,4 @@
+import copy
 from os import path
 import numpy as np
 import matplotlib.pyplot as plt
@@ -199,6 +200,7 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
     """
     z0 = Cube.z
     failed_fits=0
+    info = copy.deepcopy(info)  # maps are stored in info: keep the caller's dict intact
     
     # =============================================================================
     #         Importing all the data necessary to post process
@@ -270,7 +272,7 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
         for key in info_keys:
             if key=='params':
                 for param in info[key]['extract']:
-                    info[key][param] =  fill_cube(info[key][param], np.percentile(Fits.chains[param], (16,50,84)), mask) 
+                    info[key][param] = fill_cube(info[key][param], sp.median_errors(Fits.chains[param]), mask)
             else:
                 if 'kin' not in key:
                     SNR= sp.SNR_calc(Cube.obs_wave, Fits.fluxs, Fits.error, Fits.props, 'general',\
@@ -297,11 +299,10 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
                                                                                 rest_wave=info[key]['wv'],\
                                                                                 N=100,z=Cube.z)
                     
-                            info[key]['W80'] = fill_cube(info[key]['peak_vel'], kins_par['w80'], mask)
-                            info[key]['peak_vel'] = fill_cube(info[key]['peak_vel'], kins_par['vel_peak'], mask)
-
-                            info[key]['v10'] = fill_cube(info[key]['peak_vel'],  kins_par['v10'], mask)
-                            info[key]['v90'] = fill_cube(info[key]['peak_vel'], kins_par['v90'], mask)
+                            for name, kin in (('W80', 'w80'), ('peak_vel', 'vel_peak'),
+                                              ('v10', 'v10'), ('v90', 'v90')):
+                                info[key][name] = fill_cube(
+                                    info[key][name], sp.percentiles_to_errors(kins_par[kin]), mask)
                             
                     else:
                         flux, p16,p84 = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm,\
@@ -338,6 +339,7 @@ def Map_creation_general(Cube,info, Map_seg, SNR_cut = 3 ,  width_upper=300,add=
 #         Plotting maps
 # =============================================================================
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=Cube.header)
+    primary_hdu.header['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic/param layers: median, errors')
     hdus = [primary_hdu]
     hdus.append(fits.ImageHDU(Result_cube_data, name='flux'))
     hdus.append(fits.ImageHDU(Result_cube_error, name='error'))

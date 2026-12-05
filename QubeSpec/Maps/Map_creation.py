@@ -1,3 +1,4 @@
+import copy
 from astropy.io import fits
 import numpy as np
 import pickle
@@ -139,20 +140,16 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
             map_oiii_v50[:,i,j] = kins_par['v50']
             map_oiii_vel[:,i,j] = kins_par['vel_peak']
 
-            map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-            map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+            map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-            map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-            map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+            map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
 
             Result_cube_narrow[:,i,j] = 0
 
             if flag=='outflow':
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
 
 
             p = ax.get_ylim()[1]
@@ -234,6 +231,7 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
 
     hdr = Cube.header.copy()
 
+    hdr['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic layers: median, errors')
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=hdr)
 
     hdu_data=fits.ImageHDU(Result_cube_data, name='flux')
@@ -387,18 +385,14 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
             map_hal_v50[:,i,j] = kins_par['v50']
             map_hal_vel[:,i,j] = kins_par['vel_peak']
 
-            map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-            map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+            map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-            map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-            map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+            map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
 
             if flag=='outflow':
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
 
         else:
             flux_hal, p16_hal, p84_hal = sp.flux_calc_mcmc(Fits, 'Hat',Cube.flux_norm)
@@ -513,6 +507,7 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
 
     hdr = Cube.header.copy()
 
+    hdr['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic layers: median, errors')
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=hdr)
 
     hdu_data=fits.ImageHDU(Result_cube_data, name='flux')
@@ -527,7 +522,7 @@ def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-10
     hal_v50 = fits.ImageHDU(map_hal_v50, name='Hal_v50')
     hal_vel = fits.ImageHDU(map_hal_vel, name='Hal_vel')
 
-    nii_hdu = fits.ImageHDU(map_nii, name='Hal')
+    nii_hdu = fits.ImageHDU(map_nii, name='NII')
 
     hdulist = fits.HDUList([primary_hdu,hdu_data, hdu_err, hdu_yeval,hdu_resid,\
                             hal_hdu,hal_w80, hal_v10, hal_v90, hal_vel, hal_v50, nii_hdu ])
@@ -695,11 +690,9 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
             map_hal_v50[:,i,j] = kins_par['v50']
             map_hal_vel[:,i,j] = kins_par['vel_peak']
 
-            map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-            map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+            map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-            map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-            map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+            map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
             ptp = [Fits.props['z'][0], Fits.props['cont'][0], Fits.props['cont_grad'][0],\
                    Fits.props['Hal_peak'][0], Fits.props['NII_peak'][0], Fits.props['Nar_fwhm'][0],\
                      Fits.props['SIIr_peak'][0],Fits.props['SIIb_peak'][0], Fits.props['OIII_peak'][0],\
@@ -708,11 +701,9 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
             Result_cube_narrow[:,i,j] = HO.Halpha_OIII(Cube.obs_wave, *ptp)
 
             if flag=='outflow':
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
                 zout =  Fits.props['z'][0]+ Fits.props['outflow_vel'][0]/3e5*(1+Fits.props['z'][0])
                 ptp = [zout, 0, 0,\
                    Fits.props['Hal_out_peak'][0], Fits.props['NII_out_peak'][0], Fits.props['outflow_fwhm'][0],\
@@ -777,24 +768,20 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
             map_oiii_vel[:,i,j] = kins_par['vel_peak']
 
             flux_oiiin, p16_oiiin,p84_oiiin = sp.flux_calc_mcmc(Fits, 'OIIIn', Cube.flux_norm)
-            map_oiii_nar[1,i,j],map_oiii_nar[2,i,j],map_oiii_nar[3,i,j] = flux_oiiin, p16_oiiin,p84_oiiin
+            map_oiii_nar[:,i,j] = flux_oiiin/p16_oiiin, flux_oiiin, p16_oiiin, p84_oiiin
 
             if np.isnan(map_narrow_fwhm[0,i,j]):
-                map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-                map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-                map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-                map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
 
             if (flag=='outflow') & np.isnan(map_outflow_fwhm[0,i,j]):
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
             if (flag=='outflow'):
                 flux_oiiiw, p16_oiiiw,p84_oiiiw = sp.flux_calc_mcmc(Fits, 'OIIIw', Cube.flux_norm)
-                map_oiii_out[1,i,j],map_oiii_out[2,i,j],map_oiii_out[3,i,j] = flux_oiiiw, p16_oiiiw,p84_oiiiw
+                map_oiii_out[:,i,j] = flux_oiiiw/p16_oiiiw, flux_oiiiw, p16_oiiiw, p84_oiiiw
 
             p = baxes.get_ylim()[0][1]
             baxes.text(4810, p*0.9 , 'OIII W80 = '+str(np.round(kins_par['w80'][0],2)) )
@@ -1044,6 +1031,7 @@ def Map_creation_Halpha_OIII(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange
 
     hdr = Cube.header.copy()
 
+    hdr['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic layers: median, errors')
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=hdr)
 
     hdu_data=fits.ImageHDU(Result_cube_data, name='flux')
@@ -1242,11 +1230,9 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
             map_hal_v50[:,i,j] = kins_par['v50']
             map_hal_vel[:,i,j] = kins_par['vel_peak']
 
-            map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-            map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+            map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-            map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-            map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+            map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
 
             ptp = [Fits.props['z'][0], Fits.props['cont'][0], Fits.props['cont_grad'][0],\
                    Fits.props['Hal_peak'][0], Fits.props['NII_peak'][0], Fits.props['Nar_fwhm'][0],\
@@ -1257,11 +1243,9 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
 
             flux_brd = sp.flux_calc_mcmc(Fits, 'Haw', Cube.flux_norm)
             if flux_brd[0]/flux_brd[1]>3:
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
 
 
         else:     
@@ -1318,19 +1302,15 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
             map_oiii_vel[:,i,j] = kins_par['vel_peak']
 
             if np.isnan(map_narrow_fwhm[0,i,j]):
-                map_narrow_fwhm[:,i,j] = np.percentile(Fits.chains['Nar_fwhm'], (16,50,84) )
-                map_narrow_fwhm[1:,i,j] = abs(map_narrow_fwhm[1:,i,j]-map_narrow_fwhm[0,i,j])
+                map_narrow_fwhm[:,i,j] = sp.median_errors(Fits.chains['Nar_fwhm'])
 
-                map_narrow_vel[:,i,j] = np.percentile((Fits.chains['z']-z0)/(1+z0)*3e5, (16,50,84) )
-                map_narrow_vel[1:,i,j] = abs(map_narrow_vel[1:,i,j]-map_narrow_vel[0,i,j])
+                map_narrow_vel[:,i,j] = sp.median_errors((Fits.chains['z']-z0)/(1+z0)*3e5)
 
             flux_brd = sp.flux_calc_mcmc(Fits, 'OIIIw', Cube.flux_norm)
             if (flux_brd[0]/flux_brd[1]>3) & np.isnan(map_outflow_fwhm[0,i,j]): #if (flag=='outflow') & np.isnan(map_outflow_fwhm[0,i,j]):
-                map_outflow_fwhm[:,i,j] = np.percentile(Fits.chains['outflow_fwhm'], (16,50,84) )
-                map_outflow_fwhm[1:,i,j] = abs(map_outflow_fwhm[1:,i,j]-map_outflow_fwhm[0,i,j])
+                map_outflow_fwhm[:,i,j] = sp.median_errors(Fits.chains['outflow_fwhm'])
 
-                map_outflow_vel[:,i,j] = np.percentile(Fits.chains['outflow_vel'], (16,50,84) )
-                map_outflow_vel[1:,i,j] = abs(map_outflow_vel[1:,i,j]-map_outflow_vel[0,i,j])
+                map_outflow_vel[:,i,j] = sp.median_errors(Fits.chains['outflow_vel'])
 
             p = baxes.get_ylim()[0][1]
             baxes.text(4810, p*0.9 , 'OIII W80 = '+str(np.round(kins_par['w80'][0],2)) )
@@ -1582,6 +1562,7 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
 
     hdr = Cube.header.copy()
 
+    hdr['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic layers: median, errors')
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=hdr)
 
     hdu_data=fits.ImageHDU(Result_cube_data, name='flux')
@@ -1651,6 +1632,7 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
         """
     z0 = Cube.z
     failed_fits=0
+    info = copy.deepcopy(info)  # the maps are stored in info: do not modify the caller's dict
     
     # =============================================================================
     #         Importing all the data necessary to post process
@@ -1719,7 +1701,7 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
         for key in info_keys:
             if key=='params':
                 for param in info[key]['extract']:
-                    info[key][param][:,i,j] = np.percentile(Fits.chains[param], (16,50,84))
+                    info[key][param][:,i,j] = sp.median_errors(Fits.chains[param])
             
             else:
                 if 'kin' not in key:
@@ -1735,7 +1717,8 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                     
                     info[key]['flux_map'][0,i,j] = SNR
                     # pylint: disable-next=unbalanced-tuple-unpacking
-                    flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm, peak_name = key+'_peak', \
+                    flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm, \
+                                                            wv_cent = info[key]['wv'], peak_name = key+'_peak', \
                                                                 fwhm_name = info[key]['fwhm'], lsf=lsf,std=1)
                     
                     info[key]['flux_map'][4,i,j] = flux/p16
@@ -1754,18 +1737,18 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                                                                                 rest_wave=info[key]['wv'],\
                                                                                 N=100,z=Cube.z)
                     
-                            info[key]['W80'][:,i,j] = kins_par['w80']
-                            info[key]['peak_vel'][:,i,j] = kins_par['vel_peak']
+                            info[key]['W80'][:,i,j] = sp.percentiles_to_errors(kins_par['w80'])
+                            info[key]['peak_vel'][:,i,j] = sp.percentiles_to_errors(kins_par['vel_peak'])
 
-                            info[key]['v10'][:,i,j] = kins_par['v10']
-                            info[key]['v90'][:,i,j] = kins_par['v90']
+                            info[key]['v10'][:,i,j] = sp.percentiles_to_errors(kins_par['v10'])
+                            info[key]['v90'][:,i,j] = sp.percentiles_to_errors(kins_par['v90'])
                             
                     else:
                         # pylint: disable-next=unbalanced-tuple-unpacking
                         flux, p16,p84,std = sp.flux_calc_mcmc(Fits, 'general', Cube.flux_norm,\
                                                             wv_cent = info[key]['wv'],\
                                                             peak_name = key+'_peak', \
-                                                                fwhm_name = info[key]['fwhm'],std=1)
+                                                                fwhm_name = info[key]['fwhm'], lsf=lsf, std=1)
                         #upper_lim = sp.upper_limit(Fits, 'general', Cube.flux_norm,\
                         info[key]['flux_map'][2,i,j] = p16
                         info[key]['flux_map'][3,i,j] = p84
@@ -1778,6 +1761,7 @@ def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
 #         Plotting maps
 # =============================================================================
     primary_hdu = fits.PrimaryHDU(np.zeros((3,3,3)), header=Cube.header)
+    primary_hdu.header['ERRLAYOUT'] = (sp.ERRLAYOUT, 'kinematic/param layers: median, errors')
     hdus = [primary_hdu]
     hdus.append(fits.ImageHDU(Result_cube_data, name='flux'))
     hdus.append(fits.ImageHDU(Result_cube_error, name='error'))
