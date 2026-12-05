@@ -140,12 +140,15 @@ class general_model:  # pylint: disable=invalid-name
         return order
 
     @staticmethod
-    def gauss(x, k, mu, FWHM):  # pylint: disable=invalid-name
-        """Gaussian with peak ``k`` at ``mu``; ``FWHM`` in km/s (sigma taken at ``mu``)."""
-        sig = FWHM/C_KMS*mu/FWHM_TO_SIGMA
-        return k*np.exp(-((x-mu)**2)/(2*sig*sig))
+    def gauss(x, k, mu, FWHM, xp=np):  # pylint: disable=invalid-name
+        """Gaussian with peak ``k`` at ``mu``; ``FWHM`` in km/s (sigma taken at ``mu``).
 
-    def _components(self, x, pars):
+        ``xp`` is the array module (``numpy`` or ``jax.numpy``).
+        """
+        sig = FWHM/C_KMS*mu/FWHM_TO_SIGMA
+        return k*xp.exp(-((x-mu)**2)/(2*sig*sig))
+
+    def _components(self, x, pars, xp=np):
         if len(pars) != self._n_pars:
             raise TypeError(f'model takes {self._n_pars} parameters {self.labels}, '
                             f'got {len(pars)}')
@@ -159,7 +162,7 @@ class general_model:  # pylint: disable=invalid-name
             mu = wave*(1 + pars[iz])/1e4
             if ivel is not None:
                 mu = mu*(1 + pars[ivel]/C_KMS)
-            profiles[name] = self.gauss(x, amps[name], mu, pars[ifwhm])
+            profiles[name] = self.gauss(x, amps[name], mu, pars[ifwhm], xp)
 
         icont, igrad, iz = self._pos_cont
         if self.continuum == 'power':
@@ -177,6 +180,13 @@ class general_model:  # pylint: disable=invalid-name
         cont, profiles = self._components(x, pars)
         return cont + sum(profiles.values())
 
+    def evaluate_jax(self, x, *pars):
+        """Same as :meth:`evaluate`, written with ``jax.numpy`` so it can be jit-compiled and
+        differentiated (used by ``Fitting`` with ``sampler='blackjax'``)."""
+        import jax.numpy as jnp  # pylint: disable=import-outside-toplevel  # optional dependency
+        cont, profiles = self._components(x, pars, xp=jnp)
+        return cont + sum(profiles.values())
+
     def model(self, x, *pars):
         """Like :meth:`evaluate`, but also stores the last call's pieces on the instance:
         ``self.cont``, ``self.profiles`` (dict of line profiles) and ``self.lines`` (their sum).
@@ -191,7 +201,8 @@ class general_model:  # pylint: disable=invalid-name
         Assign the result to the same ``name`` at module level (``Halpha = gm.as_function(
         'Halpha', __name__)``) so pickle/dill store it by reference, just like a hand-written
         function: saved fits keep only ``module.name``, not this object. The function carries
-        ``.labels`` and a real signature for introspection.
+        ``.labels``, ``.jax`` (the :meth:`evaluate_jax` version) and a real signature for
+        introspection.
         """
         evaluate = self.evaluate
 
@@ -203,6 +214,7 @@ class general_model:  # pylint: disable=invalid-name
         func.__module__ = module
         func.labels = list(self.labels)
         func.generator = self
+        func.jax = self.evaluate_jax
         func.__doc__ = doc or f'Generated model; parameters (x, {", ".join(self.labels)}).'
         params = [inspect.Parameter('x', inspect.Parameter.POSITIONAL_ONLY)]
         params += [inspect.Parameter(lab, inspect.Parameter.POSITIONAL_ONLY)

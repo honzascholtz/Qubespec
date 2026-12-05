@@ -189,6 +189,56 @@ and then load the results as:
     optical = emfit.Fitting()
     optical.load(path)
 
+Sampling with BlackJax (NUTS)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Besides ``sampler='emcee'`` (default) and ``sampler='leastsq'``, ``Fitting`` can sample the
+posterior with the No-U-Turn Sampler from `BlackJax <https://blackjax-devs.github.io/blackjax/>`_:
+
+.. code:: ipython3
+
+    optical = emfit.Fitting(wave, flux, error, z, sampler='blackjax',
+                            blackjax={'num_warmup': 1000, 'num_samples': 1000, 'num_chains': 4})
+    optical.fitting_Halpha_OIII('outflow')
+    print(optical.nuts_info['num_divergent'], optical.nuts_info['rhat'])
+
+The posterior is the same as with emcee (same likelihood and priors), and the results land in
+the same attributes (``chains``, ``props``, ``like_chains``, ``flat_samples``), so plotting, flux
+calculations, maps, ``save``/``load`` and spaxel fitting work unchanged. NUTS uses gradients of
+the model, so it mixes much better than emcee when there are many parameters, and it comes with
+diagnostics, stored in ``optical.nuts_info``: number of divergences, effective sample size
+(``'ess'``) and R-hat (``'rhat'``) per parameter, acceptance rate, step size and run time.
+``Fitting`` warns if there are divergences or any R-hat is above 1.01.
+
+Settings (``blackjax=`` dict; defaults in ``Fitting.BLACKJAX_DEFAULTS``):
+
+* ``num_warmup`` - adaptation steps per chain (step size and mass matrix), default 1000
+* ``num_samples`` - draws kept per chain, default 1000 (no thinning)
+* ``num_chains`` - independent chains, default 4 (needed for R-hat); they run one after another
+* ``seed`` - random seed, default 0
+* ``init_jitter`` - spread of the chain starting points around the initial guess, default 0.1
+
+``Cube.fitting_collapse_*`` and the ``Spaxel`` classes only pass ``sampler=``; to change the
+settings for those, edit the class defaults before fitting, e.g.
+``emfit.Fitting.BLACKJAX_DEFAULTS['num_samples'] = 2000``.
+
+Notes and limitations:
+
+* Needs ``jax`` and ``blackjax`` (``pip install -r requirements_jax.txt``). They are only imported
+  when ``sampler='blackjax'`` is used.
+* The model must be written with ``jax.numpy``. All built-in models made with ``general_model``
+  (Halpha, [OIII], Halpha+[OIII], Full_optical) carry a JAX version as ``model.jax``, as does any
+  model you build with ``general_model.as_function``. A plain function passed to
+  ``fitting_general`` works if it uses ``jax.numpy``; otherwise you get a ``TypeError``.
+* Not supported yet (use emcee): FeII templates, custom ``logprior`` functions, QSO models.
+* Bounded priors are sampled through a logistic transform onto the prior bounds (the same bounds
+  as ``leastsq`` uses), so the sampler never leaves them.
+* The first fit of a model compiles it (~10 s); later fits with the same model, prior types and
+  number of pixels reuse the compiled code. For spaxel fitting this favours running in a single
+  process (``debug=True`` in ``Spaxel.general.Spaxel_fitting``, which disables multiprocessing),
+  as every worker process compiles again.
+* JAX is switched to 64-bit floats when the sampler is first used.
+
 Fitting 1D collapsed spectrum from a cube
 ------------------------------------------
 now lets load the Cube object from previous page.
