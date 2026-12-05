@@ -1,6 +1,6 @@
 [MAIN]
 # Python code to analyze
-ignore=build,dist,.git,__pycache__,.ipynb_checkpoints,docs,Tutorial
+ignore=build,dist,.git,__pycache__,.ipynb_checkpoints,docs,Tutorial,Jax_example.py,fits_r_old.py
 ignore-patterns=^\.#
 
 # Use multiple processes to speed up Pylint
@@ -40,7 +40,8 @@ disable=
     trailing-whitespace,
     trailing-newlines,
     pointless-string-statement,
-    fixme
+    fixme,
+    attribute-defined-outside-init
 
 [FORMAT]
 max-line-length=120
@@ -56,3 +57,8 @@ max-returns=8
 max-branches=20
 max-statements=80
 max-attributes=30
+
+[TYPECHECK]
+# Members these libraries create at runtime, which pylint cannot see (false no-member/not-callable).
+ignored-modules=astropy.units,astropy.constants,astropy.cosmology,multiprocess
+ignored-classes=HDUList

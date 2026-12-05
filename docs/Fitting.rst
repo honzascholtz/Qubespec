@@ -295,8 +295,7 @@ Fitting a custom model with ``general_model``
     generates the ``model``/``labels`` pair for you.
 
     An older, unrelated ``fitting_custom``/``model_inputs`` API used to be documented here. It has
-    been removed from the code (only a dead copy remains in ``Fitting/fits_r_old.py``, which is never
-    imported) - if you have old notebooks calling ``optical.fitting_custom(...)``, port them to
+    been removed from the code - if you have old notebooks calling ``optical.fitting_custom(...)``, port them to
     ``general_model`` below, or to ``fitting_general`` with a hand-written function as shown above.
 
 .. autoclass:: QubeSpec.Models.general_model.general_model

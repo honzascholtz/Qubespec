@@ -16,7 +16,7 @@ pi= np.pi
 e= np.e
 c= 3.*10**8
 
-fsz = gst.graph_format()
+gst.graph_format()
 
 import matplotlib.pyplot as plt
 import matplotlib.patches

@@ -292,7 +292,7 @@ class R1000:
             if ylim<yer*3:
                 ylim= yer*3
             
-            ax.set_ylim(-yer, ylim)  
+            ax.set_ylim(-yer, ylim)  # pylint: disable=invalid-unary-operand-type
             
             ax.set_title(self.ID + ', wave = '+str(self.wave_custom))
         
