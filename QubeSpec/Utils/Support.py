@@ -167,67 +167,44 @@ def prop_calc(results):
     return res_dict
         
 
-def SNR_calc(wave,flux, error, dictsol, mode, wv_cent=5008, peak_name='', fwhm_name='', lsf=0):
-    """ Calculates the SNR of a line
-    wave - observed wavelength
-    flux - flux of the spectrum
-    error - error on the spectrum
-    dictsol - spectral fitting results in dictionary form 
-    mode - which emission line do you want to caluclate the SNR for: OIII, Hn, Hblr, NII,
-           Hb, SII
-	
-	"""
+def _snr_core(wave, flux, error, dictsol, mode, wv_cent=5008, peak_name='', fwhm_name='', lsf=0):
+    """S/N of a line from unmasked 1D arrays (shared by SNR_calc and SNR_calc_obj).
+
+    The signal is summed within +-1 FWHM of the line centre and divided by the quadrature sum
+    of the errors over the same pixels. Negative S/N is returned as 0.
+    """
     sol = dictsol['popt']
-    wave = wave[np.invert(flux.mask)]
-    flux = flux.data[np.invert(flux.mask)]
     keys = list(dictsol.keys())
-    
-    if mode=='general':
-        center = wv_cent*(1+dictsol['z'][0])/1e4
+    z = dictsol['z'][0] if 'z' in keys else sol[0]
+
+    if mode == 'general':
+        center = wv_cent*(1+z)/1e4
         fwhm = (dictsol[fwhm_name][0]**2 + lsf**2)**0.5
-        contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-        model = gauss(wave, dictsol[peak_name][0],center, fwhm)
-    elif mode =='OIII':
-        center = OIIIr*(1+sol[0])/1e4
+        model = gauss(wave, dictsol[peak_name][0], center, fwhm)
+    elif mode == 'OIII':
+        center = OIIIr*(1+z)/1e4
+        model = flux - PowerLaw1D.evaluate(wave, sol[1], center, alpha=sol[2])
         if 'outflow_fwhm' in keys:
-            fwhms = sol[5]/3e5*center
             fwhm = dictsol['outflow_fwhm'][0]
-            
-            center = OIIIr*(1+sol[0])/1e4
-            centerw = OIIIr*(1+sol[0])/1e4 + sol[7]/3e5*center
-            
-            contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-            model = flux-contfce 
         elif 'Nar_fwhm' in keys:
             fwhm = dictsol['Nar_fwhm'][0]
-            
-            center = OIIIr*(1+sol[0])/1e4
-            
-            contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-            model = flux-contfce 
-        else:   
-            fwhm = sol[4]/3e5*center
-            model = flux- PowerLaw1D.evaluate(wave,sol[1],center, alpha=sol[2])        
-            
-    elif mode =='Hn':
-        center = Hal*(1+sol[0])/1e4
-
+        else:
+            fwhm = sol[4]
+    elif mode == 'Hn':
+        center = Hal*(1+z)/1e4
         fwhm = dictsol['Nar_fwhm'][0]
         model = gauss(wave, dictsol['Hal_peak'][0], center, fwhm)
-    
-    elif mode =='Hblr':
-        center = Hal*(1+sol[0])/1e4
-        
-        fwhm = sol[7]/3e5*center
-        model = gauss(wave, sol[4], center, fwhm/2.35)
-            
-    elif mode =='NII':
-        center = NII_r*(1+sol[0])/1e4
+    elif mode == 'Hblr':
+        zblr = dictsol['zBLR'][0] if 'zBLR' in keys else z
+        center = Hal*(1+zblr)/1e4
+        fwhm = dictsol['BLR_fwhm'][0]
+        model = gauss(wave, dictsol['BLR_Hal_peak'][0], center, fwhm)
+    elif mode == 'NII':
+        center = NII_r*(1+z)/1e4
         fwhm = dictsol['Nar_fwhm'][0]
         model = gauss(wave, dictsol['NII_peak'][0], center, fwhm)
-    
-    elif mode =='Hb':
-        center = Hbe*(1+sol[0])/1e4
+    elif mode == 'Hb':
+        center = Hbe*(1+z)/1e4
         if 'Hbetan_fwhm' in keys:
             fwhm = dictsol['Hbetan_fwhm'][0]
             model = gauss(wave, dictsol['Hbetan_peak'][0], center, fwhm)
@@ -237,164 +214,58 @@ def SNR_calc(wave,flux, error, dictsol, mode, wv_cent=5008, peak_name='', fwhm_n
         else:
             fwhm = dictsol['Hbeta_fwhm'][0]
             model = gauss(wave, dictsol['Hbeta_peak'][0], center, fwhm)
-    
-    elif mode =='SII':
-        center = SII_r*(1+sol[0])/1e4
-        
+    elif mode == 'SII':
         fwhm = dictsol['Nar_fwhm'][0]
-        try:
-            model_r = gauss(wave, dictsol['SIIr_peak'][0], center, fwhm) 
-            model_b = gauss(wave, dictsol['SIIb_peak'][0], center, fwhm) 
-        except:
-            model_r = gauss(wave, dictsol['SIIr_peak'][0], center, fwhm) 
-            model_b = gauss(wave, dictsol['SIIb_peak'][0], center, fwhm) 
-        
-        model = model_r + model_b
-        
-        center = 6724*(1+sol[0])/1e4
-        fwhm = fwhm/3e5*center
-        use = np.where((wave< center+fwhm*1)&(wave> center-fwhm*1))[0]   
-        flux_l = model[use]
-        std = error[use]
-        
-        n = len(use)
-        SNR = np.nansum(flux_l)/np.sqrt(np.nansum(std**2))
-        
-        if SNR < 0:
-            SNR=0
-        
-        return SNR
-    
+        model = gauss(wave, dictsol['SIIr_peak'][0], SII_r*(1+z)/1e4, fwhm) \
+            + gauss(wave, dictsol['SIIb_peak'][0], SII_b*(1+z)/1e4, fwhm)
+        center = 0.5*(SII_r + SII_b)*(1+z)/1e4
+        # The window spans both lines: +-(half the doublet separation + 1 FWHM).
+        fwhm = fwhm + 0.5*(SII_r - SII_b)/(0.5*(SII_r + SII_b))*3e5
     else:
-        raise Exception('Sorry mode in SNR_calc not understood')
+        raise ValueError(f'SNR_calc: mode {mode!r} not understood')
+
     fwhm = fwhm/3e5*center
-    use = np.where((wave< center+fwhm*1)&(wave> center-fwhm*1))[0] 
-    flux_l = model[use]
-    std = error[use]
-    
-    n = len(use)
-    SNR =np.nansum(flux_l)/np.sqrt(np.nansum(std**2))
-    if SNR < 0:
-        SNR=0
-    
-    return SNR  
+    use = np.where((wave < center+fwhm) & (wave > center-fwhm))[0]
+    snr = np.nansum(model[use])/np.sqrt(np.nansum(error[use]**2))
+    return max(snr, 0) if np.isfinite(snr) else 0
+
+
+def SNR_calc(wave, flux, error, dictsol, mode, wv_cent=5008, peak_name='', fwhm_name='', lsf=0):
+    """Calculate the S/N of an emission line from a fit.
+
+    Parameters
+    ----------
+    wave : array
+        Observed wavelength (microns).
+    flux : masked array
+        Spectrum; masked pixels are ignored.
+    error : array
+        1-sigma errors, same length as ``flux``.
+    dictsol : dict
+        Fit results (``Fitting.props``).
+    mode : str
+        Line: 'OIII', 'Hn' (narrow Halpha), 'Hblr' (broad Halpha), 'NII', 'Hb', 'SII' or
+        'general' (with ``wv_cent``, ``peak_name``, ``fwhm_name`` and optional ``lsf`` in km/s).
+    """
+    flux = np.ma.asarray(flux)
+    good = np.invert(np.ma.getmaskarray(flux))
+    wave = np.asarray(wave)
+    error = np.asarray(error)
+    if error.shape == flux.shape:
+        error = error[good]
+    return _snr_core(wave[good], flux.data[good], error, dictsol, mode, wv_cent=wv_cent,
+                     peak_name=peak_name, fwhm_name=fwhm_name, lsf=lsf)
+
 
 def SNR_calc_obj(obj_fit, mode, wv_cent=5008, peak_name='', fwhm_name='', lsf=0):
-    """ Calculates the SNR of a line
-    wave - observed wavelength
-    flux - flux of the spectrum
-    error - error on the spectrum
-    dictsol - spectral fitting results in dictionary form 
-    mode - which emission line do you want to caluclate the SNR for: OIII, Hn, Hblr, NII,
-           Hb, SII
-	
-	"""
-    dictsol = obj_fit.props
-    wave = obj_fit.wave_fitloc
+    """:func:`SNR_calc` for a fitted ``Fitting`` object (uses its fitted data window)."""
     flux = obj_fit.flux_fitloc
-    error = obj_fit.error_fitloc
-
-    keys = list(dictsol.keys())
-
-    sol = dictsol['popt']
-    
-    
-    if mode=='general':
-        center = wv_cent*(1+dictsol['z'][0])/1e4
-        fwhm = (dictsol[fwhm_name][0]**2 + lsf**2)**0.5
-        contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-        model = gauss(wave, dictsol[peak_name][0],center, fwhm)
-    elif mode =='OIII':
-        center = OIIIr*(1+sol[0])/1e4
-        if 'outflow_fwhm' in keys:
-            fwhms = sol[5]/3e5*center
-            fwhm = dictsol['outflow_fwhm'][0]
-            
-            center = OIIIr*(1+sol[0])/1e4
-            centerw = OIIIr*(1+sol[0])/1e4 + sol[7]/3e5*center
-            
-            contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-            model = flux-contfce 
-        elif 'Nar_fwhm' in keys:
-            fwhm = dictsol['Nar_fwhm'][0]
-            
-            center = OIIIr*(1+sol[0])/1e4
-            
-            contfce = PowerLaw1D.evaluate(wave, sol[1],center, alpha=sol[2])
-            model = flux-contfce 
-        else:   
-            fwhm = sol[4]/3e5*center
-            model = flux- PowerLaw1D.evaluate(wave,sol[1],center, alpha=sol[2])        
-            
-    elif mode =='Hn':
-        center = Hal*(1+sol[0])/1e4
-
-        fwhm = dictsol['Nar_fwhm'][0]
-        model = gauss(wave, dictsol['Hal_peak'][0], center, fwhm)
-    
-    elif mode =='Hblr':
-        center = Hal*(1+sol[0])/1e4
-        
-        fwhm = sol[7]/3e5*center
-        model = gauss(wave, sol[4], center, fwhm/2.35)
-            
-    elif mode =='NII':
-        center = NII_r*(1+sol[0])/1e4
-        fwhm = dictsol['Nar_fwhm'][0]
-        model = gauss(wave, dictsol['NII_peak'][0], center, fwhm)
-    
-    elif mode =='Hb':
-        center = Hbe*(1+sol[0])/1e4
-        if 'Hbetan_fwhm' in keys:
-            fwhm = dictsol['Hbetan_fwhm'][0]
-            model = gauss(wave, dictsol['Hbetan_peak'][0], center, fwhm)
-        elif 'Nar_fwhm' in keys:
-            fwhm = dictsol['Nar_fwhm'][0]
-            model = gauss(wave, dictsol['Hbeta_peak'][0], center, fwhm)
-        else:
-            fwhm = dictsol['Hbeta_fwhm'][0]
-            model = gauss(wave, dictsol['Hbeta_peak'][0], center, fwhm)
-    
-    elif mode =='SII':
-        center = SII_r*(1+sol[0])/1e4
-        
-        fwhm = dictsol['Nar_fwhm'][0]
-        try:
-            model_r = gauss(wave, dictsol['SIIr_peak'][0], center, fwhm) 
-            model_b = gauss(wave, dictsol['SIIb_peak'][0], center, fwhm) 
-        except:
-            model_r = gauss(wave, dictsol['SIIr_peak'][0], center, fwhm) 
-            model_b = gauss(wave, dictsol['SIIb_peak'][0], center, fwhm) 
-        
-        model = model_r + model_b
-        
-        center = 6724*(1+sol[0])/1e4
-        fwhm = fwhm/3e5*center
-        use = np.where((wave< center+fwhm*1)&(wave> center-fwhm*1))[0]   
-        flux_l = model[use]
-        std = error[use]
-        
-        n = len(use)
-        SNR = np.nansum(flux_l)/np.sqrt(np.nansum(std**2))
-        
-        if SNR < 0:
-            SNR=0
-        
-        return SNR
-    
-    else:
-        raise Exception('Sorry mode in SNR_calc not understood')
-    fwhm = fwhm/3e5*center
-    use = np.where((wave< center+fwhm*1)&(wave> center-fwhm*1))[0] 
-    flux_l = model[use]
-    std = error[use]
-    
-    n = len(use)
-    SNR =np.nansum(flux_l)/np.sqrt(np.nansum(std**2))
-    if SNR < 0:
-        SNR=0
-    
-    return SNR  
+    if np.ma.isMaskedArray(flux):
+        return SNR_calc(obj_fit.wave_fitloc, flux, obj_fit.error_fitloc, obj_fit.props, mode,
+                        wv_cent=wv_cent, peak_name=peak_name, fwhm_name=fwhm_name, lsf=lsf)
+    return _snr_core(np.asarray(obj_fit.wave_fitloc), np.asarray(flux),
+                     np.asarray(obj_fit.error_fitloc), obj_fit.props, mode, wv_cent=wv_cent,
+                     peak_name=peak_name, fwhm_name=fwhm_name, lsf=lsf)
 
 def BIC_calc(wave,fluxm,error, model, results, mode, template=0):
     """ calculates BIC
@@ -853,13 +724,10 @@ def vel_kin_percentiles(self, peak_names, fwhm_names, vel_names,rest_wave,vel_pe
     peak_vel = np.zeros(N)
     if N==1:
         y = np.zeros_like(wvs)
-        for i, name in enumerate(vel_names):
-            
-            if name =='z':
-                wv_cent = rest_wave*(1+self.props['z'][0])/1e4
-            else:
-                wv_cent = rest_wave*(1+self.props['z'][0])/1e4
-                wv_cent = wv_cent + self.props[vel_names[i]][0]/3e5*wv_cent
+        for i, name in enumerate(velnames):
+            wv_cent = rest_wave*(1+self.props['z'][0])/1e4
+            if name != 'z':
+                wv_cent = wv_cent + self.props[name][0]/3e5*wv_cent
 
             y += gauss(wvs, self.props[peak_names[i]][0], wv_cent, self.props[fwhm_names[i]][0])
     
@@ -915,158 +783,81 @@ def vel_kin_percentiles(self, peak_names, fwhm_names, vel_names,rest_wave,vel_pe
         
 
         
-def W80_OIII_calc(Fits, N=100,z=0):
-    """_summary_
+ERRLAYOUT = 'med,med-p16,p84-med'
+"""Value of the ``ERRLAYOUT`` header keyword written to map files whose kinematic layers are
+``[median, median - p16, p84 - median]``. Map files without the keyword use the old layout."""
 
-    :param Fits: _description_
-    :param N: _description_, defaults to 100
-    :return: _description_
+
+def median_errors(samples, axis=None):
+    """``[median, median - p16, p84 - median]`` of ``samples`` (both errors positive).
+
+    This is the layout of every kinematic layer in the saved maps.
+    """
+    p16, p50, p84 = np.percentile(samples, [16, 50, 84], axis=axis)
+    return np.array([p50, p50 - p16, p84 - p50])
+
+
+def percentiles_to_errors(values):
+    """Convert ``[p50, p16, p84]`` into ``[median, median - p16, p84 - median]``."""
+    p50, p16, p84 = np.asarray(values, dtype=float)
+    return np.array([p50, p50 - p16, p84 - p50])
+
+
+def _w80_result(kin_res, N):
+    names = ('vel_peak', 'v10', 'v90', 'w80', 'v50')
+    if N == 1:
+        return {name: kin_res[name] for name in names}
+    return {name: percentiles_to_errors(kin_res[name]) for name in names}
+
+
+def W80_OIII_calc(Fits, N=100, z=0):
+    """Non-parametric [OIII]5007 kinematics (W80, v10, v50, v90, peak velocity) of a fit.
+
+    Built from the narrow component plus, if present, the outflow component
+    (``OIII_out_peak``/``OIIIw_peak``, ``outflow_fwhm``, ``outflow_vel``), sampling ``N``
+    draws from the second half of the chain. Each quantity is returned in km/s as
+    ``[median, median - p16, p84 - median]`` (a single value when ``N == 1``, which uses
+    the best fit).
     """
     sol = Fits.props
-    
     if 'outflow_fwhm' in sol:
-
-        if 'OIII_out_peak' in sol:
-
-            kin_res = vel_kin_percentiles(Fits, ['OIII_peak', 'OIII_out_peak'],\
-                                ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'], \
-                                    rest_wave=5008,  N=N,error_range=[50,16,84],z=z)
-        
-        if 'OIIIw_peak' in sol:
-
-            kin_res = vel_kin_percentiles(Fits, ['OIII_peak', 'OIIIw_peak'],\
-                                ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'], \
-                                    rest_wave=5008,  N=N,error_range=[50,16,84],z=z)
-            
+        out_peak = next((n for n in ('OIII_out_peak', 'OIIIw_peak') if n in sol), None)
+        if out_peak is None:
+            raise KeyError('W80_OIII_calc: the fit has outflow_fwhm but no OIII_out_peak or '
+                           'OIIIw_peak parameter')
+        kin_res = vel_kin_percentiles(Fits, ['OIII_peak', out_peak], ['Nar_fwhm', 'outflow_fwhm'],
+                                      ['outflow_vel'], rest_wave=OIIIr, N=N,
+                                      error_range=[50, 16, 84], z=z)
     else:
-        kin_res = vel_kin_percentiles(Fits, ['OIII_peak'],\
-                                ['Nar_fwhm'], [], \
-                                    rest_wave=5008,  N=N,error_range=[50,16,84],z=z)
-
-    vel_peak = kin_res['vel_peak']
-    v10 = kin_res['v10']
-    v90 = kin_res['v90']
-    w80 = kin_res['w80']
-    v50 = kin_res['v50']
-    if N==1:        
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
-    
-    else:
-        v10[1] = v10[1] - v10[0]
-        v10[2] = v10[2]- v10[0]
-
-        v50[1] = v50[1] - v50[0]
-        v50[2] = v50[2]- v50[0]
-
-        v90[1] = v90[1] - v90[0]
-        v90[2] = v90[2]- v90[0]
-            
-        w80[1] = w80[1] - w80[0]
-        w80[2] = w80[2] - w80[0]
-
-        vel_peak[1] = vel_peak[1] - vel_peak[2]
-        vel_peak[2] = vel_peak[2] - vel_peak[1]
-
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
+        kin_res = vel_kin_percentiles(Fits, ['OIII_peak'], ['Nar_fwhm'], [], rest_wave=OIIIr,
+                                      N=N, error_range=[50, 16, 84], z=z)
+    return _w80_result(kin_res, N)
 
 
-
-def W80_Halpha_calc(Fits, N=100,z=0):
-    """_summary_
-
-    :param Fits: _description_
-    :param N: _description_, defaults to 100
-    :return: _description_
-    """
+def W80_Halpha_calc(Fits, N=100, z=0):
+    """Non-parametric Halpha kinematics; see :func:`W80_OIII_calc` for the output."""
     sol = Fits.props
-    
     if 'outflow_fwhm' in sol:
-        kin_res = vel_kin_percentiles(Fits, ['Hal_peak', 'Hal_out_peak'],\
-                            ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'], \
-                                rest_wave=6564,  N=N,error_range=[50,16,84],z=z)
-        
-        
-            
+        kin_res = vel_kin_percentiles(Fits, ['Hal_peak', 'Hal_out_peak'],
+                                      ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'],
+                                      rest_wave=Hal, N=N, error_range=[50, 16, 84], z=z)
     else:
-        kin_res = vel_kin_percentiles(Fits, ['Hal_peak'],\
-                                ['Nar_fwhm'], [], \
-                                    rest_wave=6564,  N=N,error_range=[50,16,84],z=z)
-
-    vel_peak = kin_res['vel_peak']
-    v10 = kin_res['v10']
-    v90 = kin_res['v90']
-    w80 = kin_res['w80']
-    v50 = kin_res['v50']
-
-    if N==1:        
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
-    
-    else:
-        v10[1] = v10[1] - v10[0]
-        v10[2] = v10[2]- v10[0]
-
-        v50[1] = v50[1] - v50[0]
-        v50[2] = v50[2]- v50[0]
-
-        v90[1] = v90[1] - v90[0]
-        v90[2] = v90[2]- v90[0]
-            
-        w80[1] = w80[1] - w80[0]
-        w80[2] = w80[2] - w80[0]
-
-        vel_peak[1] = vel_peak[1] - vel_peak[2]
-        vel_peak[2] = vel_peak[2] - vel_peak[1]
-
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
+        kin_res = vel_kin_percentiles(Fits, ['Hal_peak'], ['Nar_fwhm'], [], rest_wave=Hal,
+                                      N=N, error_range=[50, 16, 84], z=z)
+    return _w80_result(kin_res, N)
 
 
-
-
-def W80_NII_calc(Fits, N=100,z=0):
-    """_summary_
-
-    :param Fits: _description_
-    :param N: _description_, defaults to 100
-    :return: _description_
-    """
+def W80_NII_calc(Fits, N=100, z=0):
+    """Non-parametric [NII]6585 kinematics; see :func:`W80_OIII_calc` for the output."""
     sol = Fits.props
-    
     if 'outflow_fwhm' in sol:
-
-        kin_res = vel_kin_percentiles(Fits, ['NII_peak', 'NII_out_peak'],\
-                            ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'], \
-                                rest_wave=6564,  N=N,error_range=[50,16,84],z=z)
-              
+        kin_res = vel_kin_percentiles(Fits, ['NII_peak', 'NII_out_peak'],
+                                      ['Nar_fwhm', 'outflow_fwhm'], ['outflow_vel'],
+                                      rest_wave=NII_r, N=N, error_range=[50, 16, 84], z=z)
     else:
-        kin_res = vel_kin_percentiles(Fits, ['NII_peak'],\
-                                ['Nar_fwhm'], [], \
-                                    rest_wave=6564,  N=N,error_range=[50,16,84],z=z)
-    vel_peak = kin_res['vel_peak']
-    v10 = kin_res['v10']
-    v90 = kin_res['v90']
-    w80 = kin_res['w80']
-    v50 = kin_res['v50']
-
-    if N==1:        
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
-    
-    else:
-        v10[1] = v10[1] - v10[0]
-        v10[2] = v10[2]- v10[0]
-
-        v50[1] = v50[1] - v50[0]
-        v50[2] = v50[2]- v50[0]
-
-        v90[1] = v90[1] - v90[0]
-        v90[2] = v90[2]- v90[0]
-            
-        w80[1] = w80[1] - w80[0]
-        w80[2] = w80[2] - w80[0]
-
-        vel_peak[1] = vel_peak[1] - vel_peak[2]
-        vel_peak[2] = vel_peak[2] - vel_peak[1]
-
-        return {'vel_peak':vel_peak,'v10':v10,'v90':v90,'w80':w80,'v50':v50}
+        kin_res = vel_kin_percentiles(Fits, ['NII_peak'], ['Nar_fwhm'], [], rest_wave=NII_r,
+                                      N=N, error_range=[50, 16, 84], z=z)
+    return _w80_result(kin_res, N)
 
 
 def flux_to_lum(flux,redshift):
@@ -1124,7 +915,7 @@ def jadify(object_name, disp_filt, wave, flux, err=None, mask=None, verbose=True
     from .. import jadify_temp as pth
 
     PATH_TO_jadify = pth.__path__[0]+ '/'
-    filename = PATH_TO_jadify+ 'temp_prism_clear_v3.0_extr3_1D.fits'
+    filename = PATH_TO_jadify+ 'Temp_prism_clear_v3.0_extr3_1D.fits'
 
     with fits.open(filename) as hdu:
         hdu['DATA'].data = flux
@@ -1140,7 +931,7 @@ def jadify(object_name, disp_filt, wave, flux, err=None, mask=None, verbose=True
 
         if os.path.isfile(output_filename) and (overwrite is False):
             proceed = input(f'{output_filename} exists and {overwrite=}. Enter y to overwrite\n')
-            if proceed is not 'y': 
+            if proceed != 'y': 
                 print('Aborted by user')
                 return
          
@@ -1156,19 +947,19 @@ def NIRSpec_IFU_PSF(wave):
         wave (float): The wavelength of the light.
 
     Returns:
-        numpy.ndarray: An array containing the two components of the PSF, sigma1 and sigma2.
+        numpy.ndarray: An array containing the two components of the PSF, fwhm1 and fwhm2.
 
     Notes:
     This function calculates the PSF based on the formula from D'Eugenio et al 2023 - stellar kinematics.
-    The PSF is calculated using two components, sigma1 and sigma2, which depend on the wavelength of the light.
-    The formula for sigma1 is 0.12 + 1.9 * wave * e^(-24.4/wave).
-    The formula for sigma2 is 0.09 + 0.2 * wave * e^(-12.5/wave).
-    The function returns an array containing the values of sigma1 and sigma2.
+    The PSF is calculated using two components, fwhm1 and fwhm2, which depend on the wavelength of the light.
+    The formula for fwhm1 is 0.12 + 1.9 * wave * e^(-24.4/wave).
+    The formula for fwhm2 is 0.09 + 0.2 * wave * e^(-12.5/wave).
+    The function returns an array containing the values of fwhm1 and fwhm2.
     """
     # From D'Eugenio et al 2023 - stellar kinematics
-    sigma1= 0.12 + 1.9*wave * e**(-24.4/wave)
-    sigma2= 0.09 + 0.2*wave * e**(-12.5/wave)                     
-    return np.array([sigma1,sigma2])
+    fwhm1= 0.12 + 1.9*wave * e**(-24.4/wave)
+    fwhm2= 0.09 + 0.2*wave * e**(-12.5/wave)                     
+    return np.array([fwhm1,fwhm2])
 
 def pickle_load(file_path):
     import pickle

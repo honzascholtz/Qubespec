@@ -67,6 +67,15 @@ def _refit_spaxels(fitter, Cube, to_fit, results_path, unwrapped_add='', save_pa
     print("--- Cube fitted in %s seconds ---" % (time.time() - start_time))
 
 
+SPAXEL_MODELS = ('Single', 'BLR', 'BLR_simple', 'outflow_both', 'BLR_both')
+"""Valid ``models=`` values of the Halpha_OIII, OIII and Halpha spaxel classes."""
+
+
+def _check_models(models):
+    if models not in SPAXEL_MODELS:
+        raise ValueError(f'Unknown models={models!r}; valid values: {SPAXEL_MODELS}')
+
+
 class Halpha_OIII:
     def Spaxel_fitting_batch(self, Cube,add='',Ncores=(mp.cpu_count() - 2),skip_batches=0,chunk_size = 500, sampler='emcee',models='Single',priors= {'z':[0, 'normal', 0,0.003],\
                                                                                         'cont':[0,'loguniform',-4,1],\
@@ -121,6 +130,7 @@ class Halpha_OIII:
 
         self.priors = priors
         self.models = models
+        _check_models(models)
         self.sampler = sampler
 
         if Ncores<1:
@@ -231,6 +241,7 @@ class Halpha_OIII:
 
         self.priors = priors
         self.models = models
+        _check_models(models)
         self.sampler = sampler
 
         if Ncores<1:
@@ -255,6 +266,7 @@ class Halpha_OIII:
     def fit_spaxel(self, lst, progress=False):
 
         i,j,flx_spax_m, error, wave, z = lst
+        _check_models(self.models)
 
         if self.models=='Single':
             try:
@@ -348,6 +360,7 @@ class Halpha_OIII:
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
         """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
         self.models = models
+        _check_models(models)
         self.priors = priors
         self.sampler = sampler
         path = _spaxel_path(Cube, 'spaxel_fit_raw_Halpha_OIII', add)
@@ -402,6 +415,7 @@ class OIII:
         self.priors = priors
         self.template = template
         self.models = models
+        _check_models(models)
         self.sampler = sampler
 
         if Ncores<1:
@@ -424,6 +438,7 @@ class OIII:
 
     def fit_spaxel(self, lst, progress=False):
         i,j,flx_spax_m, error, wave, z = lst
+        _check_models(self.models)
         #print('Fitting spaxel', i,j)
 
         if self.models=='Single':
@@ -517,6 +532,7 @@ class OIII:
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
         """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
         self.models = models
+        _check_models(models)
         self.priors = priors
         self.sampler = sampler
         self.template = template
@@ -559,6 +575,7 @@ class Halpha:
 
         self.priors = {} if priors is None else priors  # None: Fitting's default priors
         self.models = models
+        _check_models(models)
         self.sampler = sampler
 
         if Ncores<1:
@@ -610,6 +627,7 @@ class Halpha:
 
         self.priors = {} if priors is None else priors  # None: Fitting's default priors
         self.models = models
+        _check_models(models)
         self.sampler = sampler
 
         if Ncores<1:
@@ -640,6 +658,7 @@ class Halpha:
     def fit_spaxel(self, lst, progress=False):
 
         i,j,flx_spax_m, error, wave, z = lst
+        _check_models(self.models)
 
         if self.models=='Single':
             try:
@@ -732,6 +751,7 @@ class Halpha:
                                                                                         'BLR_Hbeta_peak':[0,'loguniform', -3,1]}, **kwargs):
         """Refit spaxels; ``to_fit`` is a list of ``[x, y]`` pixel pairs. Same options as Spaxel_fitting."""
         self.models = models
+        _check_models(models)
         self.priors = {} if priors is None else priors
         self.sampler = sampler
         path = _spaxel_path(Cube, 'spaxel_fit_raw_Halpha', add)

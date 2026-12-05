@@ -114,14 +114,14 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
     self.background = np.full((n_wave, n_x, n_y), np.nan)
     self.coverage_mask = ~np.isfinite(self.flux.data)
     self.coverage_mask = self.coverage_mask[100,:,:]
-    if len(source_mask) !=0:
+    if source_mask is not None and len(source_mask) !=0:
         print('Using supplied source mask')
-        source_mask_temp = source_mask.copy()
-        source_mask[source_mask_temp==0] = True
-        source_mask[source_mask_temp==1] = False
+        # QFitsview_mask convention: 0 on the source -> True (excluded from the background).
+        # A new array, so the caller's mask is left untouched.
+        source_mask = np.asarray(source_mask) == 0
     else:
         from .detection import Detection as dtn
-        if any(wave_range):
+        if wave_range is not None and len(wave_range) != 0:
             print('Using sextractor to find the source. ')
             obj, seg = dtn.source_detection(self.flux, self.error_cube, self.obs_wave, wave_range=wave_range,noise_type='nominal', detection_threshold=detection_threshold)
             plt.savefig(self.savepath+'Diagnostics/Source_detection.pdf')
@@ -129,7 +129,9 @@ def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip
             source_mask[seg !=0] = True
             source_mask[seg ==0] = False       
         else:
-            raise Exception('Define wave_range or source_mask ')
+            raise ValueError('background_subtraction needs either source_mask (a QFitsview_mask '
+                             'array, 0 on the source) or wave_range ([start, end] in microns) '
+                             'to detect the source.')
             
 
     for _wave_,_image_ in tqdm.tqdm(enumerate(self.flux)):

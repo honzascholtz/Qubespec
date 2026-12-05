@@ -7,12 +7,13 @@ Created on Tue Mar 21 16:24:16 2023
 """
 
 
+import os
 import shutil
 from astropy.io import fits
 
 def astronometry_cor(JWST_FILE, new_val):
-    altered_file=JWST_FILE.replace(JWST_FILE,\
-                               JWST_FILE[:-4]+'_shifted.fits')
+    # x.fits -> x_shifted.fits
+    altered_file = os.path.splitext(JWST_FILE)[0] + '_shifted.fits'
     shutil.copyfile(JWST_FILE, altered_file)
 
     [CRV1,CRV2,CRP1,CRP2]=new_val
