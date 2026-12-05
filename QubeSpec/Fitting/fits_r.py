@@ -7,6 +7,7 @@ Created on Wed Aug 16 17:35:45 2017
 """
 
 #importing modules
+import copy
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -83,7 +84,10 @@ class Fitting:
     """
        
     def __init__(self, wave=np.array([]), flux=np.array([]), error=np.array([]), z=1, N=5000,ncpu=1, progress=True,sampler='emcee', priors= {'z':[0, 'normal_hat', 0,0.003,0,0]}):
-        priors_update = priors.copy()
+        # Deep-copy the user's priors: _setup_ fills in the redshift entries in place, and
+        # without a copy that write leaks into the caller's dict (and into mutable default
+        # arguments), so the next fit silently reuses this object's redshift window.
+        priors_update = copy.deepcopy(priors)
         priors= {'z':[0, 'normal_hat', 0,0.003,0.01,0.01],\
                 'cont':[0,'loguniform',-4,1],\
                 'cont_grad':[0,'normal',0,0.3], \
@@ -219,12 +223,13 @@ class Fitting:
 
     def _fit_curvefit(self, model_name='custom'):
 
-        use = self.pos_l < self.bounds_est()[0]
-        if True in use:
-            raise ValueError(f'Initial guess is outside of the lower bounds {print(self.labels[use])}')
-        use = self.pos_l > self.bounds_est()[1]
-        if True in use:
-            raise ValueError(f'Initial guess is outside of the higher bounds in {print(self.labels[use])}')
+        lower, upper = self.bounds_est()
+        use = self.pos_l < lower
+        if use.any():
+            raise ValueError(f'Initial guess is outside of the lower bounds in {list(np.array(self.labels)[use])}')
+        use = self.pos_l > upper
+        if use.any():
+            raise ValueError(f'Initial guess is outside of the higher bounds in {list(np.array(self.labels)[use])}')
         
         from scipy.optimize import curve_fit
         popt, pcov = curve_fit(self.fitted_model, self.wave_fitloc, self.flux_fitloc, \
@@ -630,10 +635,10 @@ class Fitting:
         """
         self.template= None
         self.labels= labels
-        if logprior !=None:
-            self.log_prior_fce = logprior_general
-        else: 
+        if logprior is not None:
             self.log_prior_fce = logprior
+        else:
+            self.log_prior_fce = logprior_general
         self.fitted_model = fitted_model
         self.nwalkers= nwalkers
         

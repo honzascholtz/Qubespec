@@ -1,10 +1,10 @@
 Data analysis pipeline to analyze data from VLT/KMOS, VLT/SINFONI and soon JWST/NIRSPEC to map emission lines in AGN and incactive host galaxies, create flux and kinematic maps as well as modelling outflows in Halpha and [OIII].
 
-Code in IFU_tools_class is the main body of the code and example to run it is in cubes_prep.py
+The main entry point is the `Cube` class in QubeSpec.py; spectral fitting lives in Fitting/fits_r.py (the `Fitting` class) and the line models in Models/. See the tutorial at https://qubespec.readthedocs.io/en/latest/ for a worked example.
 
 Graph_setup sets up matplotlib to make plots that Dave and Chris like.
 
-WHEN UPDATING THE FITTING_TOOLS_MCMC.PY PLEASE EDIT 35 TO POINT THE CODE TO THE CORRECT LOCATION OF THE FeII TEMPLATES.
+The FeII templates are located automatically from Models/FeII_templates; on first import QubeSpec pre-convolves them (Models/FeII_comp.py) if Preconvolved_FeII.txt is missing.
 
 CHANGELOG:
 
