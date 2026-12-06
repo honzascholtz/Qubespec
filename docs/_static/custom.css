@@ -1,0 +1,8 @@
+/* Let table cells wrap instead of forcing a horizontal scroll bar (sphinx_rtd_theme default). */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}
+.wy-table-responsive {
+    overflow: visible;
+}

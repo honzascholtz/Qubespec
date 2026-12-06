@@ -7,20 +7,7 @@ from astropy.io import fits
 
 def background_sub_spec_depricated(self, center, rad=0.6, manual_mask=[],smooth=25, plot=0, save=False, scale=1):
     '''
-    Background subtraction used when the NIRSPEC cube has still flux in the blank field.
-
-    Parameters
-    ----------
-    center : TYPE
-        DESCRIPTION.
-    rad : TYPE, optional
-        DESCRIPTION. The default is 0.6.
-    plot : TYPE, optional
-        DESCRIPTION. The default is 0
-    Returns
-    -------
-    None.
-
+    Deprecated background subtraction from an annulus spectrum; use ``background_subtraction``.
     '''
 
     # Creating a mask for all spaxels.
@@ -91,21 +78,33 @@ def background_sub_spec_depricated(self, center, rad=0.6, manual_mask=[],smooth=
 def background_subtraction(self, box_size=(21,21), filter_size=(5,5), sigma_clip=5,\
                 source_mask=[], wave_smooth=25, wave_range=None, plot=0, detection_threshold=3,save=True, **kwargs):
     '''
-    Background subtraction used when the NIRSPEC cube has still flux in the blank field.
+    Subtract the residual background of a NIRSpec cube (algorithm by F. D'Eugenio).
+
+    In each channel the background is estimated with ``photutils.Background2D`` with the source
+    and the uncovered edges masked, then median-smoothed along wavelength and subtracted. Sets
+    ``self.background`` and ``self.flux_old`` (the cube before subtraction).
 
     Parameters
     ----------
-    center : TYPE
-        DESCRIPTION.
-    rad : TYPE, optional
-        DESCRIPTION. The default is 0.6.
-    plot : TYPE, optional
-        DESCRIPTION. The default is 0.
-
-    Returns
-    ------
-    None.
-
+    box_size : tuple, optional
+        Box size (pixels) of ``Background2D``.
+    filter_size : tuple, optional
+        Median filter size (boxes) of ``Background2D``.
+    sigma_clip : float, optional
+        Sigma-clipping threshold.
+    source_mask : 2D array, optional
+        Source mask, 0 on the source (e.g. from ``QFitsview_mask``). If empty, the source is
+        detected with ``sep`` in an image collapsed over ``wave_range``.
+    wave_smooth : int, optional
+        Width (channels) of the median filter along wavelength.
+    wave_range : list, optional
+        ``[start, end]`` (microns) around a bright line, used to detect the source.
+    plot : int, optional
+        1 to plot diagnostics.
+    detection_threshold : float, optional
+        Detection threshold (sigma) for ``sep``.
+    save : bool, optional
+        Save the background spectrum to ``<ID>_BKG.fits``.
     '''
     from photutils.background import Background2D, MedianBackground
     from astropy.stats import SigmaClip

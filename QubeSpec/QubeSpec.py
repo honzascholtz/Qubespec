@@ -378,17 +378,12 @@ class Cube:
 
     def collapse_white(self, plot):
         '''
-        This function creates a white light image of the cube.
+        Make a median ("white light") image of the cube, ``self.Median_stack_white``.
 
         Parameters
         ----------
-        plot : TYPE
-            DESCRIPTION.
-
-        Returns
-        -------
-        None.
-
+        plot : int
+            1 to plot the image.
         '''
 
         self.Median_stack_white =  np.ma.median(self.flux, axis=(0))
@@ -603,23 +598,31 @@ class Cube:
 
     def D1_spectra_collapse(self, plot,rad= 0.6, addsave='', err_range=[0], boundary=2.4, plot_err= 0, flg=1):
         '''
-        This function collapses the Cube to form a 1D spectrum of the galaxy
+        Sum the spaxels within ``rad`` arcsec of ``self.center_data`` into a 1D spectrum.
+
+        Sets ``self.D1_spectrum`` and ``self.D1_spectrum_er`` and saves them to
+        ``<savepath><ID>_<band><addsave>_1Dspectrum.txt``.
 
         Parameters
         ----------
-        plot : TYPE
-            DESCRIPTION.
-        addsave : TYPE, optional
-            DESCRIPTION. The default is ''.
-        err_range : TYPE, optional
-            DESCRIPTION. The default is [0].
-        boundary : TYPE, optional
-            DESCRIPTION. The default is 2.4.
-
-        Returns
-        -------
-        None.
-
+        plot : int
+            1 to plot the aperture and the spectrum.
+        rad : float
+            Aperture radius in arcsec.
+        addsave : str, optional
+            String added to the name of the saved spectrum.
+        err_range : list, optional
+            Line-free wavelength ranges (microns) used to rescale the errors to the measured
+            noise: ``[a, b]`` for one range or ``[a, b, c, d]`` for two (see ``boundary``).
+            Always give it: with the default ``[0]`` the errors are scaled by the scatter of
+            the whole spectrum, emission lines included.
+        boundary : float, optional
+            Wavelength (microns) separating the two ranges of ``err_range``: ``a``-``b`` sets
+            the scaling below it and ``c``-``d`` above it.
+        plot_err : int, optional
+            1 to plot the errors before and after the rescaling.
+        flg : int, optional
+            Passed to ``choose_pixels``.
         '''
         
         self.choose_pixels( plot=plot, rad= rad, flg=flg, mask_manual=[0])
@@ -711,23 +714,19 @@ class Cube:
 
     def mask_JWST(self, plot=0, threshold=100, spe_ma=[]):
         '''
-        Masking bad pixels in JWST NIRSPEC and MIRI observations.
+        Mask bad pixels in JWST NIRSpec and MIRI cubes.
+
+        A pixel is masked when its error exceeds ``(threshold + 1)`` times the median of the
+        error cube. Sets ``self.sky_clipped`` (3D, True = masked) and ``self.sky_clipped_1D``.
 
         Parameters
         ----------
-        plot : TYPE
-            DESCRIPTION.
-        threshold : TYPE, optional
-            DESCRIPTION. The default is 1e11.
-        spe_ma : TYPE, optional
-            DESCRIPTION. The default is [].
-        dtype : TYPE, optional
-            DESCRIPTION. The default is bool.
-
-        Returns
-        -------
-        None.
-
+        plot : int
+            Not used.
+        threshold : float, optional
+            Masking threshold in units of the median error; about 6 works for NIRSpec.
+        spe_ma : list, optional
+            Indices of spectral channels to mask in every spaxel.
         '''
         self.masking_threshold = threshold
         self.channel_mask = spe_ma
@@ -752,21 +751,16 @@ class Cube:
 
     def stack_sky(self,plot, spe_ma=np.array([], dtype=bool), expand=0):
         '''
-        Masking sky for KMOS and SINFONI based observations
+        Mask sky lines in KMOS and SINFONI cubes using a stacked sky spectrum.
 
         Parameters
         ----------
-        plot : TYPE
-            DESCRIPTION.
-        spe_ma : TYPE, optional
-            DESCRIPTION. The default is np.array([], dtype=bool).
-        expand : TYPE, optional
-            DESCRIPTION. The default is 0.
-
-        Returns
-        -------
-        None.
-
+        plot : int
+            1 to plot the sky spectrum and the mask.
+        spe_ma : array, optional
+            Indices of additional spectral channels to mask.
+        expand : int, optional
+            Not used.
         '''
         header = self.header
         ######
@@ -2163,30 +2157,30 @@ class Cube:
 
     def Regional_Spec(self, center=[30,30], rad=0.4, err_range=[0], manual_mask=np.array([]), boundary=2.4):
         '''
-        Extracting regional spectra to be fitted.
+        Extract the summed spectrum of a region, with errors rescaled to the noise.
 
         Parameters
         ----------
-        center : TYPE
-            DESCRIPTION.
-        rad : TYPE
-            DESCRIPTION.
-        err_range : TYPE, optional
-            DESCRIPTION. The default is None.
-        manual_mask : TYPE, optional
-            DESCRIPTION. The default is None.
-        boundary : TYPE, optional
-            DESCRIPTION. The default is None.
+        center : list
+            ``[x, y]`` pixel centre of a circular region (ignored with ``manual_mask``).
+        rad : float
+            Radius of the circular region in arcsec.
+        err_range : list, optional
+            Line-free ranges used to rescale the errors, as in ``D1_spectra_collapse``.
+        manual_mask : 2D array, optional
+            Region mask, True/1 = excluded (as returned by ``QFitsview_mask`` and
+            ``DS9_region_mask``).
+        boundary : float, optional
+            As in ``D1_spectra_collapse``.
 
         Returns
         -------
-        D1_spectrum : TYPE
-            DESCRIPTION.
-        D1_spectrum_er : TYPE
-            DESCRIPTION.
-        mask_catch : TYPE
-            DESCRIPTION.
-
+        D1_spectrum : array
+            Summed spectrum (normalised units).
+        D1_spectrum_er : array
+            Its 1-sigma error.
+        mask_catch : 3D array
+            The mask used for the extraction.
         '''
 
         # Creating a mask for all spaxels.
