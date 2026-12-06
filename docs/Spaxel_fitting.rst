@@ -1,333 +1,456 @@
 .. _spaxel_fitting:
 
-Spaxel-by-Spaxel fitting
-=======================================
+Spaxel-by-spaxel fitting and maps
+=================================
 
-Now we are going to perform the spaxel-by-spaxel fitting. The whole process is split across 3 seperate steps and we will slowly explore all of them:
+Fitting every spaxel of a cube takes three steps, each writing a file to ``save_path``:
 
-#. "Unwrapping the cube": Extracting all of the spaxel spectra, binning them if required, and estimating the uncertainties of the flux 
-#. "Spaxel fitting": fitting each of the spectra extracted above
-#. "Map creation": Post processing of the fits to each of the specta: 
+#. **Unwrap the cube** (``Cube.unwrap_cube``): extract the spectrum and error of every spaxel
+   to fit, optionally binned → ``<ID>_<band>_Unwrapped_cube<add>.txt``.
+#. **Fit every spectrum** (the ``QubeSpec.Spaxel`` classes), in parallel →
+   ``<ID>_<band>_spaxel_fit_raw_<kind><add>.txt``.
+#. **Make maps** (``QubeSpec.Maps``): choose the model per spaxel, compute fluxes and kinematics
+   and save them as FITS → ``<ID>_<kind>_fits_maps<add>.fits``.
 
+Because each step reads the file of the previous one, you can rerun a step (e.g. remake the maps
+with a different S/N cut) without redoing the others. ``add`` is a free string appended to the
+file names, to keep several versions apart.
 
+.. contents:: On this page
+   :local:
+   :depth: 2
 
-1) Unwrapping the cube
-----------------------
+.. code-block:: python
 
-.. automethod:: QubeSpec.Cube.unwrap_cube
-
-.. note::
-    The ``instrument`` keyword is a leftover from an older version of the code and no longer does
-    anything - it is safe to pass or omit.
-
-.. code:: ipython3
-
-    #importing modules
     import numpy as np
-    import matplotlib.pyplot as plt; plt.ioff()
-    
-    
-    c= 3e8
-    h= 6.62*10**-34
-    k= 1.38*10**-23
-    
-    %load_ext autoreload
-    %autoreload 2
-    
+    import matplotlib.pyplot as plt
     import QubeSpec as IFU
-    import QubeSpec.Plotting as emplot
     import QubeSpec.Fitting as emfit
 
-
     Cube = IFU.Cube()
-    Cube.load('/Users/jansen/Test.txt')
+    Cube.load(PATH+'COS30_IFS/Saves/R2700/R2700_QubeSpec.txt')
+
+
+1. Unwrapping the cube
+----------------------
+
+.. code-block:: python
 
     mask_spaxel = IFU.sp.QFitsview_mask(QubeSpec_setup['Spaxel_mask'])
-    
-    plt.figure()
-    plt.imshow(mask_spaxel, cmap='gray', origin='lower')
-    plt.show()
 
-    Unwrapping = False
-    if Unwrapping==True:
-        Cube.unwrap_cube(instrument='NIRSPEC05',mask_manual=mask_spaxel, \
-                         err_range=QubeSpec_setup['err_range'],\
-                         boundary=QubeSpec_setup['err_boundary'],\
-                         add='',\
-                         sp_binning= QubeSpec_setup['Spaxel_Binning']) 
-    plt.show()
+    Cube.unwrap_cube(mask_manual=mask_spaxel,
+                     err_range=QubeSpec_setup['err_range'],
+                     boundary=QubeSpec_setup['err_boundary'],
+                     sp_binning='Nearest', binning_pix=1, add='')
 
 .. image:: Spaxel_fitting_files/Spaxel_fitting_5_0.png
 
+Which spaxels are fitted:
+
+* ``mask_manual`` – a 2D mask, **True/1 = excluded**, False/0 = fitted (the numpy masked-array
+  convention). ``QFitsview_mask`` returns 0 on the spaxels selected in QFitsView, so a selection
+  of the galaxy can be passed directly. A DS9 region works too:
+  ``IFU.sp.DS9_region_mask('galaxy.reg', Cube.header)``.
+* Without ``mask_manual``: all spaxels within ``rad`` arcsec (default 0.4) of
+  ``Cube.center_data``.
+
+How each spectrum is made:
+
+* ``sp_binning='Nearest'`` (default) – the median of a box of (2 × ``binning_pix`` + 1)² spaxels
+  centred on the spaxel (3 × 3 for ``binning_pix=1``). This raises the S/N at the cost of
+  resolution; with NIRSpec's 0.05" spaxels, 3 × 3 is close to the PSF.
+* ``sp_binning='Single'`` – each spaxel on its own.
+* The error is the error extension propagated over the box and rescaled to the noise with
+  ``err_range`` and ``boundary``, as for the 1D spectra (:ref:`Starting-with-QubeSpec`). For KMOS
+  and SINFONI it is the scatter of the spectrum.
+
+The unwrapped file is a pickled list with one entry per spaxel,
+``[i, j, flux, error, obs_wave, z]``, where ``i`` is the row (y) and ``j`` the column (x).
+
+Voronoi binning
+~~~~~~~~~~~~~~~
+
+For faint sources, bin to a target S/N instead (needs ``vorbin``):
+
+.. code-block:: python
+
+    import QubeSpec.Voronoi as vor
+
+    Map_seg = vor.Voronoi_binning(Map_SNR, Map_noise, target_SNR=5)   # 2D S/N and noise maps
+    vor.unwrap_voronoi(Cube, Map_seg, add='', err_range=QubeSpec_setup['err_range'],
+                       boundary=QubeSpec_setup['err_boundary'])
+
+This writes ``<ID>_<band>_Unwrapped_cube_voronoi.txt``; fit it with ``add='_voronoi'`` and make the
+maps with ``vor.Map_creation_general(Cube, info, Map_seg, ...)``, which writes
+``<ID>_general_fits_voronoi_maps.fits``.
 
 
-2) Fitting spaxel-by-spaxel
-----------------------------
+2. Fitting every spaxel
+-----------------------
 
-In order to fit all of the spaxels we need to use the ``QubeSpec.Spaxel`` module. Similar to the fitting the 1D collapsed spectra,
-there are pre written functions/classes to allow fit the basic Halpha, [OIII] and Halpha+[OIII] and of course full custom functions. 
-The four classes classes are:
+The ``QubeSpec.Spaxel`` module has one class per built-in model family and one for custom models:
 
-* ``QubeSpec.Spaxel.Halpha`` - class to fit Halpha complex
-* ``QubeSpec.Spaxel.OIII`` - class to fit [OIII] complex
-* ``QubeSpec.Spaxel.Halpha_OIII`` - class to fit Halpha+[OIII] complex
-* ``QubeSpec.Spaxel.general`` - class to fit any custom function. 
+.. list-table::
+   :header-rows: 1
+   :widths: 25 35 40
 
-Within each class there are couple of standarized models and combination of models to fit (``models='Single'``):
+   * - Class
+     - ``models=``
+     - Output file
+   * - ``Spaxel.Halpha()``
+     - ``'Single'``, ``'BLR'``, ``'BLR_simple'``, ``'outflow_both'``, ``'BLR_both'``
+     - ``..._spaxel_fit_raw_Halpha<add>.txt``
+   * - ``Spaxel.OIII()``
+     - same
+     - ``..._spaxel_fit_raw_OIII<add>.txt``
+   * - ``Spaxel.Halpha_OIII()``
+     - same
+     - ``..._spaxel_fit_raw_Halpha_OIII<add>.txt``
+   * - ``Spaxel.general()``
+     - your model
+     - ``..._spaxel_fit_raw_general<add>.txt``
 
-* ``Single`` - single Gaussian per emission line
-* ``BLR`` - BLR + outflow
-* ``BLR_simple`` - BLR (no outflow)
-* ``outflow_both`` - Fits single model and outflow models and then we decide later which fit to use 
-* ``BLR_both`` - BLR and BLR_simple and then we decide later which fit to use 
+The ``models=`` options:
 
-Below is the full description of the fitting function:
+* ``'Single'`` – narrow lines only.
+* ``'BLR_simple'`` – narrow lines + broad line; ``'BLR'`` – narrow + outflow + broad line.
+* ``'outflow_both'`` – fits both the narrow-only and the outflow model in every spaxel; the map
+  maker then picks one per spaxel with the BIC.
+* ``'BLR_both'`` – fits ``BLR_simple`` and ``BLR``, chosen the same way.
 
-.. automethod:: QubeSpec.Spaxel.Halpha_OIII.Spaxel_fitting
+Anything else raises a ``ValueError`` (valid values: ``IFU.Spaxel.SPAXEL_MODELS``).
 
-And below is an example of how to trigger it: 
+Built-in models
+~~~~~~~~~~~~~~~
 
-.. code:: ipython3
-
-    dvmax = 1000/3e5*(1+Cube.z)
-    dvstd = 200/3e5*(1+Cube.z)
-    priors={'z':[Cube.z,'normal_hat', Cube.z, dvstd, Cube.z-dvmax, Cube.z+dvmax]}
-    priors['cont']=[0,'loguniform',-7,1]
-    priors['Nar_fwhm']=[300,'uniform',100,400]
-
-    priors['cont_grad']= [0,'normal',0,0.3]
-    priors['Hal_peak']=[0,'loguniform',-5,1]
-    priors['NII_peak']=[0,'loguniform',-5,1]
-    priors['SIIr_peak']=[0,'loguniform',-5,1]
-    priors['SIIb_peak']= [0,'loguniform',-7,1]
-    priors['OIII_peak']=[0,'loguniform',-7,1]
-    priors['Hbeta_peak']=[0,'loguniform',-6,1]
-
-    priors['OIII_out_peak']=[0,'loguniform',-6,1]
-    priors['Hbeta_out_peak']=[0,'loguniform',-6,1]
-    priors['Hal_out_peak']=[0,'loguniform',-6,1]
-    priors['NII_out_peak']=[0,'loguniform',-6,1]
-    priors['outflow_fwhm']=[800,'uniform', 600,2000]
-    priors['outflow_vel']=[-50,'normal', 0,300]
-
-    priors['BLR_Hbeta_peak']=[0,'loguniform', -6,1]
-    priors['BLR_Hal_peak']=[0,'loguniform',-6,1]
-    priors['zBLR']=[0, 'normal', 0,0.003]
-    priors['BLR_fwhm']=[4000,'uniform', 2000,9000]
-
-    Spaxel = True
-    if Spaxel==True: 
-        if __name__ == '__main__':
-            spx = IFU.Spaxel.Halpha_OIII()
-            spx.Spaxel_fitting(Cube, models='outflow_both',add='_test', Ncores=QubeSpec_setup['ncpu'], priors=priors)
-
-
-Please not couple of things. First in the ``priors``, we have set the low boundary of the ``_peak`` and ``cont`` to quite low (-6 or 1e-6).
-This allows for pretty low values when fitting spaxel spectrum with very low fluxes in them. Secondly, please make sure that you run the Spaxel
-fitting in the ``if __name__ == '__main__':`` or the multiprocess code will freak out. 
-
-In order to fit a custom function, we need to define similar things as for the general fitting in 1D spectrum fitting. Actually, I highly recommend
-that we use the exact function, labels, priors, etc. This way will make sure that things work on a single spectrum before we fit all of the spaxel. 
-See example below:
-
-
-.. code:: ipython3
-
-    def gauss(x, k, mu,FWHM):
-        sig = FWHM/3e5*mu/2.35482
-        expo= -((x-mu)**2)/(2*sig*sig)
-    
-        y= k* e**expo
-    
-        return y
-    from astropy.modeling.powerlaws import PowerLaw1D
-    
-    def Full_optical(x, z, cont,cont_grad,  Hal_peak, NII_peak, OIIIn_peak, Hbeta_peak, Hgamma_peak, Hdelta_peak, NeIII_peak, OII_peak, OII_rat,OIIIc_peak, HeI_peak,HeII_peak, Nar_fwhm):
-        # Halpha side of things
-        Hal_wv = 6564.52*(1+z)/1e4
-        NII_r = 6585.27*(1+z)/1e4
-        NII_b = 6549.86*(1+z)/1e4
-        
-        OIIIr = 5008.24*(1+z)/1e4
-        OIIIb = 4960.3*(1+z)/1e4
-        Hbeta = 4862.6*(1+z)/1e4
-    
-        Hal_nar = gauss(x, Hal_peak, Hal_wv, Nar_fwhm)
-        NII_nar_r = gauss(x, NII_peak, NII_r, Nar_fwhm)
-        NII_nar_b = gauss(x, NII_peak/3, NII_b, Nar_fwhm)
-        
-        Hgamma_wv = 4341.647191*(1+z)/1e4
-        Hdelta_wv = 4102.859855*(1+z)/1e4
-        
-        Hgamma_nar = gauss(x, Hgamma_peak, Hgamma_wv, Nar_fwhm)
-        Hdelta_nar = gauss(x, Hdelta_peak, Hdelta_wv, Nar_fwhm)
-        
-        
-        # [OIII] side of things
-        OIIIr = 5008.24*(1+z)/1e4
-        OIIIb = 4960.3*(1+z)/1e4
-        Hbeta = 4862.6*(1+z)/1e4
-    
-        OIII_nar = gauss(x, OIIIn_peak, OIIIr, Nar_fwhm) + gauss(x, OIIIn_peak/3, OIIIb, Nar_fwhm)
-        Hbeta_nar = gauss(x, Hbeta_peak, Hbeta, Nar_fwhm)
-        
-        NeIII = gauss(x, NeIII_peak, 3869.68*(1+z)/1e4, Nar_fwhm ) + gauss(x, 0.322*NeIII_peak, 3968.68*(1+z)/1e4, Nar_fwhm)
-        
-        OII = gauss(x, OII_peak, 3727.1*(1+z)/1e4, Nar_fwhm )  + gauss(x, OII_rat*OII_peak, 3729.875*(1+z)/1e4, Nar_fwhm) 
-        
-        OIIIc = gauss(x, OIIIc_peak, 4364.436*(1+z)/1e4, Nar_fwhm )
-        HeI = gauss(x, HeI_peak, 3889.73*(1+z)/1e4, Nar_fwhm )
-        HeII = gauss(x, HeII_peak, 4686.0*(1+z)/1e4, Nar_fwhm )
-    
-        contm = PowerLaw1D.evaluate(x, cont,Hal_wv, alpha=cont_grad)
-    
-        return contm+Hal_nar+NII_nar_r+NII_nar_b + OIII_nar + Hbeta_nar + Hgamma_nar + Hdelta_nar + NeIII+ OII + OIIIc+ HeI+HeII
-    
-    labels= ['z', 'cont','cont_grad',  'Hal_peak', 'NII_peak', 'OIII_peak', 'Hbeta_peak','Hgamma_peak', 'Hdelta_peak','NeIII_peak','OII_peak','OII_rat','OIIIaur_peak', 'HeI_peak','HeII_peak', 'Nar_fwhm']
+.. code-block:: python
 
     dvmax = 1000/3e5*(1+Cube.z)
     dvstd = 200/3e5*(1+Cube.z)
-    priors={'z':[Cube.z,'normal_hat', Cube.z, dvstd, Cube.z-dvmax, Cube.z+dvmax]}
-    
-    priors['cont']=[0.001,'loguniform', -4,1]
-    priors['cont_grad']=[0.1,'normal', 0,0.2]
-    priors['Hal_peak']=[0.1,'loguniform', -4,1]
-    priors['NII_peak']=[0.4,'loguniform', -4,1]
-    priors['Nar_fwhm']=[300,'uniform', 200,900]
-    priors['OIII_peak']=[0.1,'loguniform', -4,1]
-    priors['OI_peak']=[0.01,'loguniform', -4,1]
-    priors['HeI_peak']=[0.01,'loguniform', -4,1]
-    priors['Hbeta_peak']=[0.02,'loguniform', -4,1]
-    priors['Hgamma_peak'] = [0.02,'loguniform',-4,1]
-    priors['Hdelta_peak'] = [0.01,'loguniform',-4,1]
-    priors['NeIII_peak'] = [0.01,'loguniform',-4,1]
-    priors['OII_peak'] = [0.01,'loguniform',-4,1]
-    priors['OII_rat']=[1,'uniform', 0.2,4]
-    priors['OIIIaur_peak']=[0.01,'loguniform', -4,1]
+    priors = {'z': [Cube.z, 'normal_hat', Cube.z, dvstd, Cube.z-dvmax, Cube.z+dvmax]}
+    priors['cont'] = [0.01, 'uniform', -0.1, 0.03]
+    priors['cont_grad'] = [0, 'normal', 0, 0.3]
+    priors['Nar_fwhm'] = [300, 'uniform', 100, 400]
+    for name in ['Hal_peak', 'NII_peak', 'SIIr_peak', 'SIIb_peak', 'OIII_peak', 'Hbeta_peak',
+                 'OIII_out_peak', 'Hbeta_out_peak', 'Hal_out_peak', 'NII_out_peak']:
+        priors[name] = [0, 'loguniform', -6, 1]
+    priors['outflow_fwhm'] = [800, 'uniform', 450, 1000]
+    priors['outflow_vel'] = [-50, 'normal', 0, 300]
 
-Please notice above in the priors that we have intenationally put the initial conditions for the ``_peak`` to be ~5-10 smaller than in the 1D spectra case.
-Secondly, the lower boundaries for the ``_peak`` are also smaller. 
+    if __name__ == '__main__':
+        spx = IFU.Spaxel.Halpha_OIII()
+        spx.Spaxel_fitting(Cube, models='outflow_both', add='',
+                           Ncores=QubeSpec_setup['ncpu'], priors=priors, sampler='emcee')
 
-Below is the full description of the ``Spaxel_fitting`` function.
+Things to keep in mind:
 
-.. automethod:: QubeSpec.Spaxel.general.Spaxel_fitting
+* **Run it under** ``if __name__ == '__main__':`` – the fits run in a ``multiprocessing`` pool of
+  ``Ncores`` processes (default: number of CPUs − 2, or − 1 for ``Halpha`` and ``OIII``).
+* **Lower the bounds of the amplitudes** (here 10\ :sup:`-6`): single spaxels are much fainter
+  than the integrated spectrum, and a ``loguniform`` prior cannot reach below its lower bound.
+* **Test the priors first** on the collapsed spectrum or on one spaxel (see
+  `Inspecting and refitting single spaxels`_).
+* emcee runs 10 000 steps per spaxel for the built-in classes. ``sampler='leastsq'`` is much
+  faster for a first look.
+* ``Spaxel.Halpha_OIII`` also has ``Spaxel_fitting_batch(..., chunk_size=500)``, which saves
+  every chunk separately (so a crash does not lose everything), and ``merge_spaxel_batches``.
 
-And here is the example to run it. As you can see we have supplied all of the same info as for fitting a 1D spectrum and the same variables
-as for pre written models. ``fitted_model``, ``labels``, ``priors`` and ``logprior`` are positional here (unlike ``Fitting.fitting_general``,
-where ``logprior`` is a keyword) - passing ``emfit.logprior_general`` (jitted, fastest) or ``emfit.logprior_general_scipy`` both work.
+Custom models
+~~~~~~~~~~~~~
 
-.. code:: ipython3
+``Spaxel.general`` fits any model, exactly as ``Fitting.fitting_general`` does for one spectrum
+(see :ref:`Fitting`). Use the same model and labels as for the integrated spectrum, with priors
+adjusted for single spaxels (smaller initial amplitudes and lower bounds):
 
-    Spaxel = False
-    if Spaxel==True:
-        if __name__ == '__main__':
-            spx = IFU.Spaxel.general()
-            spx.Spaxel_fitting(Cube, Full_optical, labels, priors, emfit.logprior_general, add='', Ncores=QubeSpec_setup['ncpu'])
+.. code-block:: python
 
-This works exactly the same way with a ``general_model`` instance built as described in
-:ref:`Fitting a custom model with general_model <Fitting>` - just pass ``gm.model`` and ``gm.labels`` instead of a
-hand-written function, and merge ``gm.priors`` into your ``priors`` dictionary beforehand:
+    spaxel_fce = model_full(Cube.z)        # the LSF-convolved model from the Fitting page
 
-.. code:: ipython3
+    priors = {'z': [Cube.z, 'normal_hat', Cube.z, 300/3e5*(1+Cube.z),
+                    Cube.z-1000/3e5*(1+Cube.z), Cube.z+1000/3e5*(1+Cube.z)]}
+    priors['cont'] = [0.001, 'loguniform', -5, 1]
+    priors['cont_grad'] = [0.1, 'normal', 0, 0.2]
+    priors['Nar_fwhm'] = [300, 'uniform', 120, 600]
+    priors['Hal_peak'] = [0.3, 'loguniform', -5, 1]
+    # ... one entry for each name in spaxel_fce.labels
 
-    Spaxel = False
-    if Spaxel==True:
-        if __name__ == '__main__':
-            priors.update(gm.priors)
-            spx = IFU.Spaxel.general()
-            spx.Spaxel_fitting(Cube, gm.model, gm.labels, priors, emfit.logprior_general, add='', Ncores=QubeSpec_setup['ncpu'])
+    if __name__ == '__main__':
+        spx = IFU.Spaxel.general()
+        spx.Spaxel_fitting(Cube, spaxel_fce.Full_optical, spaxel_fce.labels, priors,
+                           emfit.logprior_general_scipy, add='', Ncores=QubeSpec_setup['ncpu'])
+
+``fitted_model``, ``labels``, ``priors`` and ``logprior`` are positional here. Other options:
+``N`` (emcee steps, default 10 000), ``nwalkers``, ``sampler``, ``use`` (indices of the wavelength
+pixels to fit), ``add_save`` (extra string for the output file only) and ``debug=True`` (fit in
+the main process, without multiprocessing; useful for debugging and for BlackJax, which then
+compiles the model only once). A ``general_model`` works the same way: pass ``gm.model`` and
+``gm.labels``.
+
+The raw results file
+~~~~~~~~~~~~~~~~~~~~
+
+The output is a pickled list with one row per spaxel:
+
+* ``[i, j, Fit]`` for single models, or ``[i, j, Fit_simple, Fit_complex]`` for ``outflow_both``
+  and ``BLR_both``; ``i`` is the row (y), ``j`` the column (x).
+* ``Fit`` is a ``Fitting`` object with ``props``, ``chains``, ``BIC``, ``yeval`` etc. Its
+  ``fitted_model`` is set to 0 to keep the file small and picklable.
+* A failed fit is stored as the dictionary ``{'Failed fit': 0}``.
+
+.. code-block:: python
+
+    import pickle
+    with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_Halpha_OIII.txt', 'rb') as fp:
+        results = pickle.load(fp)
+    print(len(results), 'spaxels')
 
 
-3) Map creation
-----------------------
+3. Making maps
+--------------
 
-During the Spaxel-by-Spaxel fitting above, we only create ``QubeSpec.Fitting.Fitting`` class instance for every spaxel and save it into a text document (pickling it).
-However, we dont actually extract any useful information (such as fluxes, velocities, velocity widths, etc). As such, we need to post process all of the fitting results.
+The map makers go through the raw results, choose the model in each spaxel, compute fluxes, S/N
+and kinematics from the chains and save everything in one FITS file. The built-in makers also
+plot the maps (``Diagnostics/<kind>_maps.pdf``) and the fit of every spaxel
+(``<ID>_Spaxel_<kind>_fit_detection_only<add>.pdf``).
 
-To post process the results, we will usethe ``QubeSpec.Maps`` module. As usual there are pre written function to post process the results for the usual emission line combination
-and general functions. 
+Built-in models
+~~~~~~~~~~~~~~~
 
-.. automethod:: QubeSpec.Maps.Map_creation_Halpha_OIII
+.. code-block:: python
 
-This is the same for ``QubeSpec.Maps.Map_creation_Halpha`` and ``QubeSpec.Maps.Map_creation_OIII``
+    IFU.Maps.Map_creation_Halpha_OIII(Cube, SNR_cut=4, dbic=10, add='',
+                                      fwhmrange=[300, 600], velrange=[-100, 200])
 
-For the general fit, you need supply it additional information to extract all of the emission lines. 
+``Map_creation_Halpha``, ``Map_creation_OIII`` and ``Map_creation_Halpha_OIII`` read the matching
+raw file and take:
 
-.. automethod:: QubeSpec.Maps.Map_creation_general
+* ``SNR_cut`` – S/N above which a line counts as detected (default 3). Below it, the flux layer is
+  NaN but the S/N and the errors are kept (useful for upper limits); kinematics are only computed
+  for detected lines.
+* ``dbic`` – for ``outflow_both``/``BLR_both``: the complex model is used where
+  BIC(simple) − BIC(complex) > ``dbic`` (default 10; 12 for [OIII]).
+* ``add`` – as in the previous steps.
+* ``fwhmrange``, ``velrange``, ``flux_max`` – colour ranges of the diagnostic plots only.
 
-most importantly you need to supply the ``info`` dictionary containing the information needed to extract the emission lines. 
+Output: ``<ID>_Halpha_OIII_fits_maps<add>.fits`` (``_Halpha_fits_maps``, ``_OIII_fits_maps``).
 
-The shape of the ``info`` dictionary should be as below:
+.. list-table:: Extensions of ``*_Halpha_OIII_fits_maps.fits``
+   :header-rows: 1
+   :widths: 35 65
 
-.. code:: ipython3
+   * - Extension
+     - Content
+   * - ``PRIMARY``
+     - Cube header (WCS) and ``ERRLAYOUT``
+   * - ``flux``, ``error``, ``yeval``, ``residuals``
+     - Data, error, best-fit model and residual cubes ``[wave, y, x]``
+   * - ``yeval_nar``, ``yeval_bro``
+     - Model cubes of the narrow and of the outflow/broad components
+   * - ``Hal``, ``NII``, ``Hbeta``, ``OIII``, ``OIII_nar``, ``OIII_out``
+     - Line maps, 4 layers: ``[S/N, flux, flux error −, flux error +]`` (erg/s/cm²)
+   * - ``Hal_w80``, ``Hal_v10``, ``Hal_v50``, ``Hal_v90``, ``Hal_vel``, and the same for ``OIII``
+     - Non-parametric kinematics (km/s): W80, v10, v50, v90 and peak velocity of the total line
+       profile; 3 layers
+   * - ``narrow_vel``, ``narrow_fwhm``
+     - Velocity of the narrow component relative to ``Cube.z`` and its FWHM (km/s); 3 layers
+   * - ``outflow_vel``, ``outflow_fwhm``
+     - Velocity offset and FWHM of the outflow component (km/s); 3 layers
 
-    OIII_kins = {'fwhms':['Nar_fwhm','outflow_fwhm'], 'vels':['outflow_vel'], 'peaks':['OIII_peak', 'OIII_out_peak']}
-    Hal_kins = {'fwhms':['Nar_fwhm'], 'vels':[], 'peaks':['Hal_peak']}
+The ``Map_creation_Halpha`` file has ``Hal*`` and ``NII``; the ``Map_creation_OIII`` file has the
+``OIII*`` extensions.
 
-    info = {'Hal': {'wv':6563,'fwhm':'Nar_fwhm','kin':Hal_kins}}
-    info['NII'] = {'wv':6583, 'fwhm':'Nar_fwhm',}
-    info['OIII'] = {'wv':5008, 'fwhm':'Nar_fwhm', 'kin': OIII_kins}
-    info['OIII_out'] = {'wv':5008, 'fwhm':'outflow_fwhm',}
-    info['Hbeta'] = {'wv':4861, 'fwhm':'Nar_fwhm',}
-    info['Hgamma'] = {'wv':4341.647, 'fwhm':'Nar_fwhm',}
-    info['Hdelta'] = {'wv':4102.859, 'fwhm':'Nar_fwhm',}
-    info['NeIII'] = {'wv':3869.68, 'fwhm':'Nar_fwhm',}
-    info['OII'] = {'wv':3727.1, 'fwhm':'Nar_fwhm',}
-    info['OIIIaur'] = {'wv':4363, 'fwhm':'Nar_fwhm',}
-    info['HeI'] = {'wv':3889, 'fwhm':'Nar_fwhm',}
-    info['params'] = ['z','outflow_vel', 'outflow_fwhm']
+``Map_creation_Halpha_OIII_SNR`` writes the same extensions to
+``<ID>_Halpha_OIII_fits_maps_snr<add>.fits`` but chooses the model by S/N instead of BIC.
 
-Each entry contains another dictionary with:
+Custom models
+~~~~~~~~~~~~~
 
-* ``'wv'`` - rest-frame wavelength of the emission line
-* ``'fwhm'`` - name of the FWHM variable associated with that particular emission line component
-* ``'kin'`` -  If you want to recover the kinematics of the line or multiple components of the same line. The ``'kin'`` should contain a dictionary with the name of the peaks, FWHMs and velocities to get the v10,w80,v90 and peak velocity
-* ``'params'`` - please put with a list of variables you would like to directly extract from the chains.
+``Map_creation_general`` needs to be told which lines to measure, with an ``info`` dictionary:
 
-We can then run the post processing like this. Note that, unlike ``Map_creation_Halpha``/``Map_creation_OIII``/``Map_creation_Halpha_OIII``,
-``Map_creation_general`` does not take ``flux_max``, ``fwhmrange`` or ``velrange`` - only ``SNR_cut``, ``width_upper``, ``add`` and ``brokenaxes_xlims``:
+.. code-block:: python
 
-.. code:: ipython3
+    Hal_kins  = {'fwhms': ['Nar_fwhm'], 'vels': [], 'peaks': ['Hal_peak']}
+    OIII_kins = {'fwhms': ['Nar_fwhm'], 'vels': [], 'peaks': ['OIII_peak']}
 
-    fmaps = IFU.Maps.Map_creation_general(Cube, info, SNR_cut=4., width_upper=300, add='_test',\
-                brokenaxes_xlims= ((1.75,2.1),(2.2,2.4), (3,3.2)) )
+    info = {'Hal':   {'wv': 6563,     'fwhm': 'Nar_fwhm', 'kin': Hal_kins}}
+    info['NII']    = {'wv': 6583,     'fwhm': 'Nar_fwhm'}
+    info['OIII']   = {'wv': 5008,     'fwhm': 'Nar_fwhm', 'kin': OIII_kins}
+    info['Hbeta']  = {'wv': 4861,     'fwhm': 'Nar_fwhm'}
+    info['Hgamma'] = {'wv': 4341.647, 'fwhm': 'Nar_fwhm'}   # needs Hgamma_peak in the model
+    info['OII']    = {'wv': 3727.1,   'fwhm': 'Nar_fwhm'}   # needs OII_peak
+    info['params'] = ['OII_rat']
 
-    plt.show()
+    fmaps = IFU.Maps.Map_creation_general(Cube, info, SNR_cut=4., add='')
 
-Visually inspecting the fits
------------------------------------------
+Each key is a line; **its amplitude parameter must be called** ``<key>_peak`` (e.g. ``'Hal'`` →
+``Hal_peak``). Each entry has:
 
-Once we fit all of the spaxels, we can visually inspect the maps and each of the fits. We need to use the
-``QubeSpec.Visualizations`` module, which initializes a UI to inspect the fits. This module is not imported
-automatically with ``import QubeSpec`` - you need to import it explicitly. To initialize it we need to supply
-the path to the fits file containing the Spaxel maps and a list of three fits extensions we want to show.
+* ``'wv'`` – rest wavelength (Å);
+* ``'fwhm'`` – name of the FWHM parameter of the line;
+* ``'lsf'`` (optional) – LSF FWHM in km/s, added in quadrature when integrating the flux (use it
+  if the LSF was added inside the model, so that the fluxes are right);
+* ``'kin'`` (optional) – the components making up the line profile (``'peaks'``, ``'fwhms'``,
+  ``'vels'``) for W80, v10, v90 and peak velocity, e.g.
+  ``{'fwhms': ['Nar_fwhm', 'outflow_fwhm'], 'vels': ['outflow_vel'], 'peaks': ['OIII_peak', 'OIII_out_peak']}``.
 
-.. code:: ipython3
+``info['params']`` lists parameters to map directly from the chains.
 
-    import numpy as np
+``Map_creation_general`` does no model selection (one fit per spaxel) and makes no plots; it takes
+``SNR_cut``, ``add`` and ``use`` (``brokenaxes_xlims`` is accepted but currently unused).
+
+.. list-table:: Extensions of ``*_general_fits_maps.fits``
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Extension
+     - Content
+   * - ``flux``, ``error``, ``yeval``, ``residuals``
+     - Data, error, model and residual cubes
+   * - ``<line>``
+     - 6 layers: ``[S/N, flux, error −, error +, flux / error −, standard deviation]``. Flux is NaN
+       below ``SNR_cut``; the errors are always filled.
+   * - ``<line>_peakvel``, ``<line>_W80``, ``<line>_v10``, ``<line>_v90``
+     - Kinematics (lines with ``'kin'``), 3 layers
+   * - ``<param>``
+     - Each parameter in ``info['params']``, 3 layers
+   * - ``chi2``, ``BIC``
+     - Fit statistics per spaxel
+
+Layer layout of the kinematic and parameter maps
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+All 3-layer maps are ``[median, median − p16, p84 − median]`` (both errors positive), and the
+primary header has ``ERRLAYOUT = 'med,med-p16,p84-med'``. Files made before this keyword was
+introduced used other layouts (see :ref:`how_it_works`); check for it before reading old files:
+
+.. code-block:: python
+
+    from astropy.io import fits
+
+    with fits.open(Cube.savepath+Cube.ID+'_Halpha_OIII_fits_maps.fits') as hdu:
+        new_layout = hdu[0].header.get('ERRLAYOUT') == IFU.sp.ERRLAYOUT
+        oiii = hdu['OIII'].data          # [S/N, flux, err-, err+]
+        w80 = hdu['OIII_w80'].data       # [median, err-, err+]
+        header = hdu['PRIMARY'].header
+
+    snr, flux = oiii[0], oiii[1]
+    plt.imshow(flux, origin='lower')
+
+
+Viewing the maps and fits
+-------------------------
+
+``QubeSpec.Visualizations.Visualize`` shows three maps side by side, and the spectrum and model of
+the spaxel you click in the left-hand map:
+
+.. code-block:: python
+
     import QubeSpec.Visualizations as viz
 
-    PATH='/Users/jansen/JADES/GA_NIFS/'
+    Viz = viz.Visualize(Cube.savepath+Cube.ID+'_Halpha_OIII_fits_maps.fits',
+                        ['OIII', 'Hal', 'OIII_vel'], indc=[1, 1, 0])
+    Viz.showme(xlims=(3.7, 4.0))
 
-    Viz = viz.Visualize(PATH+'Results/GS551/GS551_R2700_general_fits_maps.fits',\
-                         ['HAL','OIII','OIII_kin'])
+* The second argument is a list of exactly three extension names (any from the tables above, e.g.
+  ``['Hal', 'OIII', 'OIII_w80']`` or, for general maps, ``['Hal', 'OIII', 'OIII_W80']``).
+* ``indc`` – which layer of each extension to show (1 = flux for line maps, 0 = median for
+  kinematic maps). The third map uses a diverging colour map.
+* ``showme(xlims=...)`` – the wavelength range of the spectrum panel, in microns (required);
+  a slider changes it interactively.
 
-    Viz.showme()
+Run it in a window that supports interactive matplotlib (e.g. ``%matplotlib qt`` in Jupyter).
+
+This replaces the old ``emplot.OIII_map_plotting`` / ``Plot_results_Halpha_OIII`` functions,
+which now raise an error.
 
 
+Inspecting and refitting single spaxels
+---------------------------------------
 
-Something didnt fit right? lets refit it.
------------------------------------------
+Look at one spaxel
+~~~~~~~~~~~~~~~~~~
 
-There is a decent chance that not all (800?) fits are going to be perfect on the first try. Actually, it is quite likely.
-Therefore, I have written few "topup" functions. These functions have the same syntax as the corresponding ``Spaxel_fitting``
-method but also take a ``to_fit`` argument, a list of ``[x, y]`` (column, row) pixel coordinate pairs to refit.
-The spectra are re-read from the unwrapped cube, so failed fits can be refitted too. The method name depends on
-the class you are using: it is ``Spaxel_toptup`` (note the extra "t") on ``QubeSpec.Spaxel.Halpha``, ``QubeSpec.Spaxel.OIII``
-and ``QubeSpec.Spaxel.Halpha_OIII``, and ``Spaxel_topup`` (no extra "t") on ``QubeSpec.Spaxel.general``:
+.. code-block:: python
 
-.. code:: ipython3
+    import pickle
+    import QubeSpec.Plotting as emplot
+    from brokenaxes import brokenaxes
 
-    spx.Spaxel_topup(Cube, to_fit=[[59,48]], fitted_model=Full_optical, labels=labels, priors=priors, logprior=emfit.logprior_general)
+    with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_spaxel_fit_raw_Halpha_OIII.txt', 'rb') as fp:
+        results = pickle.load(fp)
 
-this will replace the fits with new ones. However, please remember to regenerate all of the maps.
+    x, y = 60, 41
+    row = next(r for r in results if r[0] == y and r[1] == x)
+    i, j, Fits_sig, Fits_out = row
+
+    Fits = Fits_out if (Fits_sig.BIC - Fits_out.BIC) > 10 else Fits_sig   # same rule as the maps
+    print(IFU.sp.flux_calc_mcmc(Fits, 'OIIIt', Cube.flux_norm))
+    Fits.corner()
+
+    baxes = brokenaxes(xlims=((4800, 5050), (6400, 6800)), hspace=.01)
+    emplot.plotting_Halpha_OIII(Fits, baxes)
+
+Try new priors on one spaxel by fitting its unwrapped spectrum directly:
+
+.. code-block:: python
+
+    with open(Cube.savepath+Cube.ID+'_'+Cube.band+'_Unwrapped_cube.txt', 'rb') as fp:
+        unwrapped = pickle.load(fp)
+    i, j, flux, error, wave, z = next(r for r in unwrapped if r[0] == y and r[1] == x)
+
+    test = emfit.Fitting(wave, flux, error, z, priors=priors, N=5000)
+    test.fitting_Halpha_OIII('outflow')
+
+Refit spaxels ("top-up")
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Some fits will fail or converge badly. The top-up methods refit a list of spaxels and replace
+their rows in the raw file. They take the same arguments as ``Spaxel_fitting`` plus ``to_fit``, a
+list of ``[x, y]`` pixel pairs (column, row – the order you read off an ``imshow`` plot). The
+spectra come from the unwrapped file, so failed fits can be refitted too.
+
+.. code-block:: python
+
+    if __name__ == '__main__':
+        spx = IFU.Spaxel.Halpha_OIII()
+        spx.Spaxel_toptup(Cube, to_fit=[[60, 41], [57, 41]], models='outflow_both',
+                          priors=priors)
+
+        spx = IFU.Spaxel.general()
+        spx.Spaxel_topup(Cube, to_fit=[[50, 58]], fitted_model=spaxel_fce.Full_optical,
+                         labels=spaxel_fce.labels, priors=priors,
+                         logprior=emfit.logprior_general)
+
+The method is called ``Spaxel_toptup`` on ``Halpha``, ``OIII`` and ``Halpha_OIII``, and
+``Spaxel_topup`` on ``general``. Remake the maps afterwards.
+
+
+Regions from maps
+-----------------
+
+Maps are a good place to define regions for integrated spectra (e.g. where [NII] is detected).
+With the ``regions`` package, draw a region in pixel coordinates, convert it to the sky with the
+2D WCS of the map, and save it for DS9 (and for ``Regional_Spec``):
+
+.. code-block:: python
+
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    from regions import PixCoord, CirclePixelRegion
+
+    with fits.open(Cube.savepath+Cube.ID+'_Halpha_OIII_fits_maps.fits') as hdu:
+        nii = hdu['NII'].data
+        header = hdu['PRIMARY'].header
+
+    wcs2d = WCS(IFU.sp.header_to_2D(header))
+    region_pix = CirclePixelRegion(PixCoord(61, 50), radius=4)
+    region_pix.to_sky(wcs2d).write(PATH+'COS30_IFS/Saves/NII_ds9.reg', overwrite=True)
+
+    f, ax = plt.subplots()
+    ax.imshow(nii[1], origin='lower')
+    region_pix.plot(ax=ax, color='firebrick', lw=2)
+
+    # integrated spectrum of the region
+    flux, error, mask = Cube.Regional_Spec(
+        manual_mask=IFU.sp.DS9_region_mask(PATH+'COS30_IFS/Saves/NII_ds9.reg', Cube.header),
+        err_range=QubeSpec_setup['err_range'], boundary=QubeSpec_setup['err_boundary'])

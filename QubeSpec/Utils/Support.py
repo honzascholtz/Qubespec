@@ -684,18 +684,36 @@ def EW_calc_mcmc(fit_obj, mode, norm=1, N=2000, wv_cent=5008, peak_name='', fwhm
 
 
 def vel_kin_percentiles(self, peak_names, fwhm_names, vel_names,rest_wave,vel_percentiles=[], z=0, error_range=[50,16,84], N=100):
-    """_summary_
+    """Non-parametric kinematics (W80, v10, v50, v90, peak velocity) of a line profile.
 
-    :param peak_names: _description_
-    :param fwhm_names: _description_
-    :param vel_names: _description_
-    :param rest_wave: _description_
-    :param vel_percentiles: _description_, defaults to []
-    :param z: _description_, defaults to 0
-    :param error_range: _description_, defaults to [50,16,84]
-    :param N: _description_, defaults to 100
-    
-    :return: _description_
+    The profile is the sum of the components given by ``peak_names``/``fwhm_names`` (and
+    velocity offsets ``vel_names``), evaluated for ``N`` random draws from the second half of the
+    chains of the fit ``self``. Velocities are in km/s relative to redshift ``z``.
+
+    Parameters
+    ----------
+    self : Fitting
+        Fitted object (with ``chains`` and ``props``).
+    peak_names, fwhm_names : list of str
+        Amplitude and FWHM parameters of each component, in the same order.
+    vel_names : list of str
+        Velocity-offset parameters of the components after the first (which sits at ``z``).
+    rest_wave : float
+        Rest wavelength of the line (Angstrom).
+    vel_percentiles : list, optional
+        Extra velocity percentiles to compute, besides 10, 50 and 90.
+    z : float, optional
+        Reference redshift; 0 uses the best-fit redshift.
+    error_range : list, optional
+        Percentiles of the draws to return.
+    N : int, optional
+        Number of draws; 1 uses the best fit only and returns single values.
+
+    Returns
+    -------
+    dict
+        ``'vel_peak'``, ``'w80'``, ``'v10'``, ``'v90'``, ``'v50'`` (and any extra percentiles), each
+        the ``error_range`` percentiles of the draws (by default ``[p50, p16, p84]``).
     """
     if z==0:
         z = self.props['popt'][0]

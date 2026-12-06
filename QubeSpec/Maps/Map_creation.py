@@ -260,35 +260,33 @@ def Map_creation_OIII(Cube,SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,1
     hdulist.writeto(Cube.savepath+Cube.ID+'_OIII_fits_maps'+add+'.fits', overwrite=True)
 
 def Map_creation_Halpha(Cube, SNR_cut = 3 , fwhmrange = [100,500], velrange=[-100,100],dbic=10, flux_max=0, add=''):
-    """ 
-     Function to post process fits. The function will load the fits results and determine which model is more likely,
-        based on BIC. It will then calculate the W80 of the emission lines, V50 etc and create flux maps, velocity maps eyc.,
-        Afterwards it saves all of it as .fits file. 
+    """Post-process the Halpha spaxel fits into maps.
 
-        Parameters
-        ----------
-    
-        Cube : QubeSpec.Cube class instance
-            Cube class from the main part of the QubeSpec. 
+    Loads the raw fits, chooses the model in each spaxel with the BIC, calculates fluxes, W80,
+    v50 etc. and saves the maps to ``<ID>_Halpha_fits_maps<add>.fits``.
 
-        SNR_cut : float
-            SNR cutoff to detect emission lines 
+    Parameters
+    ----------
+    Cube : QubeSpec.Cube class instance
+        Cube class from the main part of the QubeSpec.
 
-        fwhmrange : list
-            list of the two values to use as vmin and vmax in imshow of FWHM range
+    SNR_cut : float
+        SNR cutoff to detect emission lines
 
-        velrange : list
-            list of the two values to use as vmin and vmax in imshow of velocity range
-        
-        width_upper : float
-            FWHM value used in the flux upper limit calculation.
-        
-        dbic : float
-            delta bic to decide which model to use. 
-        
-        add : str
-            additional string to use to load the results and save maps/pdf
-            
+    fwhmrange : list
+        list of the two values to use as vmin and vmax in imshow of FWHM range
+
+    velrange : list
+        list of the two values to use as vmin and vmax in imshow of velocity range
+
+    dbic : float
+        delta bic to decide which model to use.
+
+    flux_max : float
+        vmax of the flux map plots (0: automatic).
+
+    add : str
+        additional string to use to load the results and save maps/pdf
     """
     z0 = Cube.z
 
@@ -1606,9 +1604,10 @@ def Map_creation_Halpha_OIII_SNR(Cube, SNR_cut = 3 , fwhmrange = [100,500], velr
 
 def Map_creation_general(Cube,info, SNR_cut = 3 , width_upper=300,add='',\
                             brokenaxes_xlims= ((2.820,3.45),(3.75,4.05),(5,5.3)), use=np.array([]) ):
-    """ Function to post process fits. The function will load the fits results and determine which model is more likely,
-        based on BIC. It will then calculate the W80 of the emission lines, V50 etc and create flux maps, velocity maps eyc.,
-        Afterwards it saves all of it as .fits file. 
+    """ Post-process the general spaxel fits (one model per spaxel, no model selection).
+
+        For every line in ``info`` it calculates the S/N, flux and, if requested, W80, v10, v90
+        and peak velocity, and saves the maps to ``<ID>_general_fits_maps<add>.fits``. 
 
         Parameters
         ----------
